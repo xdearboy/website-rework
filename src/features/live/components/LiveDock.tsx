@@ -1,0 +1,520 @@
+import { type SessionUser, fetchSession } from '@/shared/lib/auth-client';
+import { formatTime } from '@/shared/lib/formatDate';
+import ModalPortal from '@/shared/ui/ModalPortal';
+import { MessageSquare, MousePointer2, Send, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useLocation } from 'react-router-dom';
+import {
+  type LiveChatMessage,
+  type LiveCursor,
+  type LivePresenceSnapshot,
+  type LiveServerEvent,
+  buildLiveWebSocketUrl,
+  fetchLiveState,
+  getOrCreateLiveClientId,
+} from '../lib/live-client';
+
+const EMPTY_PRESENCE: LivePresenceSnapshot = {
+  totalOnline: 0,
+  guestsCount: 0,
+  users: [],
+};
+
+const HEARTBEAT_INTERVAL_MS = 25_000;
+const CURSOR_THROTTLE_MS = 80;
+const CURSOR_TTL_MS = 4500;
+const CURSORS_STORAGE_KEY = 'live-cursors-enabled';
+const CURSOR_COLORS = ['#cba6f7', '#89dceb', '#a6e3a1', '#fab387', '#f38ba8', '#f9e2af'] as const;
+const RECONNECT_DELAYS_MS = [2000, 5000, 15000] as const;
+
+interface TrackedCursor extends LiveCursor {
+  lastSeen: number;
+}
+
+function colorForCursor(id: string): string {
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  }
+  return CURSOR_COLORS[Math.abs(hash) % CURSOR_COLORS.length];
+}
+
+function readCursorsPreference(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage.getItem(CURSORS_STORAGE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export default function LiveDock() {
+  const { t } = useTranslation('live');
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [self, setSelf] = useState<SessionUser | null>(null);
+  const [isOwner, setIsOwner] = useState(false);
+  const [presence, setPresence] = useState<LivePresenceSnapshot>(EMPTY_PRESENCE);
+  const [messages, setMessages] = useState<LiveChatMessage[]>([]);
+  const [cursors, setCursors] = useState<Record<string, TrackedCursor>>({});
+  const [showCursors, setShowCursors] = useState<boolean>(readCursorsPreference);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const clientIdRef = useRef<string>('server-client');
+  const openRef = useRef(open);
+  openRef.current = open;
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const showCursorsRef = useRef(showCursors);
+  showCursorsRef.current = showCursors;
+  const feedEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let reconnectAttempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+    const clientId = getOrCreateLiveClientId();
+    clientIdRef.current = clientId;
+
+    // fallback REST hydrate so state renders even if WS handshake fails or lags
+    void Promise.all([fetchLiveState().catch(() => null), fetchSession().catch(() => null)]).then(
+      ([state, session]) => {
+        if (cancelled) return;
+        if (state) {
+          setPresence(state.presence);
+          setMessages(state.messages);
+        }
+        if (session) {
+          setSelf(session.user);
+          setIsOwner(session.isOwner);
+        }
+      }
+    );
+
+    const connect = () => {
+      if (cancelled || typeof WebSocket === 'undefined') return;
+      const ws = new WebSocket(buildLiveWebSocketUrl(pathnameRef.current, clientId));
+      wsRef.current = ws;
+
+      ws.addEventListener('open', () => {
+        if (cancelled) {
+          ws.close();
+          return;
+        }
+        reconnectAttempt = 0;
+        setConnected(true);
+        if (heartbeatTimer) clearInterval(heartbeatTimer);
+        heartbeatTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: 'ping', page: pathnameRef.current }));
+          }
+        }, HEARTBEAT_INTERVAL_MS);
+      });
+
+      ws.addEventListener('message', (event) => {
+        if (cancelled || typeof event.data !== 'string') return;
+        let payload: LiveServerEvent;
+        try {
+          payload = JSON.parse(event.data) as LiveServerEvent;
+        } catch {
+          return;
+        }
+
+        if (payload.type === 'init') {
+          if (payload.selfClientId) {
+            clientIdRef.current = payload.selfClientId;
+          }
+          setSelf(payload.self);
+          setIsOwner(payload.isOwner);
+          setPresence(payload.presence);
+          setMessages(payload.messages);
+          return;
+        }
+        if (payload.type === 'presence') {
+          setPresence(payload.presence);
+          return;
+        }
+        if (payload.type === 'cursor') {
+          if (payload.cursor.cursorId === clientIdRef.current) return;
+          setCursors((prev) => ({
+            ...prev,
+            [payload.cursor.cursorId]: {
+              ...payload.cursor,
+              lastSeen: Date.now(),
+            },
+          }));
+          return;
+        }
+        if (payload.type === 'message') {
+          setMessages((prev) => {
+            if (prev.some((item) => item.id === payload.message.id)) return prev;
+            return [...prev.slice(-49), payload.message];
+          });
+          if (openRef.current) {
+            requestAnimationFrame(() => feedEndRef.current?.scrollIntoView({ behavior: 'smooth' }));
+          } else {
+            setUnreadCount((prev) => Math.min(99, prev + 1));
+          }
+          return;
+        }
+        if (payload.type === 'delete') {
+          setMessages((prev) => prev.filter((item) => item.id !== payload.id));
+          return;
+        }
+        if (payload.type === 'error') {
+          setError(
+            payload.code === 'rate_limited' && payload.retryAfter
+              ? t('rateLimited', { seconds: payload.retryAfter })
+              : t('sendFailed')
+          );
+        }
+      });
+
+      ws.addEventListener('close', () => {
+        if (wsRef.current === ws) wsRef.current = null;
+        setConnected(false);
+        if (heartbeatTimer) {
+          clearInterval(heartbeatTimer);
+          heartbeatTimer = null;
+        }
+        if (cancelled) return;
+        const delay =
+          RECONNECT_DELAYS_MS[Math.min(reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
+        reconnectAttempt += 1;
+        reconnectTimer = setTimeout(connect, delay);
+      });
+    };
+
+    connect();
+
+    return () => {
+      cancelled = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      wsRef.current?.close();
+      wsRef.current = null;
+    };
+  }, [t]);
+
+  useEffect(() => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'ping', page: pathname }));
+    }
+  }, [pathname]);
+
+  useEffect(() => {
+    let lastSentAt = 0;
+    let lastX = -100;
+    let lastY = -100;
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch' || !showCursorsRef.current) return;
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+      const now = Date.now();
+      if (now - lastSentAt < CURSOR_THROTTLE_MS) return;
+      if (Math.abs(event.clientX - lastX) < 4 && Math.abs(event.clientY - lastY) < 4) return;
+
+      lastSentAt = now;
+      lastX = event.clientX;
+      lastY = event.clientY;
+
+      const dx = Math.round(event.clientX - window.innerWidth / 2);
+      const ny = Math.max(0, Math.min(1, event.clientY / Math.max(1, window.innerHeight)));
+      ws.send(JSON.stringify({ type: 'cursor', dx, ny, page: pathnameRef.current }));
+    };
+
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    const pruneTimer = setInterval(() => {
+      const cutoff = Date.now() - CURSOR_TTL_MS;
+      setCursors((prev) => {
+        const entries = Object.entries(prev);
+        if (entries.length === 0) return prev;
+        const active = entries.filter(([, cursor]) => cursor.lastSeen > cutoff);
+        if (active.length === entries.length) return prev;
+        return Object.fromEntries(active);
+      });
+    }, 1000);
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      clearInterval(pruneTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    setUnreadCount(0);
+    feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [open]);
+
+  const toggleCursors = () => {
+    setShowCursors((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(CURSORS_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = draft.trim();
+    if (!trimmed || !self) return;
+
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      setError(t('sendFailed'));
+      return;
+    }
+
+    setError(null);
+    ws.send(JSON.stringify({ type: 'chat', message: trimmed }));
+    setDraft('');
+  };
+
+  const handleDelete = (id: number) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'delete', id }));
+  };
+
+  const displayOnline = Math.max(presence.totalOnline, connected ? 1 : 0);
+  const visibleCursors = showCursors
+    ? Object.values(cursors).filter((cursor) => cursor.page === pathname)
+    : [];
+
+  return (
+    <ModalPortal>
+      {visibleCursors.length > 0 && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-30 overflow-hidden font-mono"
+        >
+          {visibleCursors.map((cursor) => {
+            const color = colorForCursor(cursor.cursorId);
+            return (
+              <div
+                key={cursor.cursorId}
+                className="absolute top-0 left-1/2 flex items-start gap-1 transition-transform duration-100 ease-linear"
+                style={{
+                  transform: `translate3d(${cursor.dx}px, ${Math.round(cursor.ny * 100)}vh, 0)`,
+                }}
+              >
+                <MousePointer2 className="size-4 drop-shadow" style={{ color, fill: color }} />
+                <span
+                  className="mt-3 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-[#11111b] shadow"
+                  style={{ backgroundColor: color }}
+                >
+                  {cursor.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="fixed right-3 bottom-3 z-40 flex flex-col items-end font-mono sm:right-4 sm:bottom-4">
+        {open && (
+          <div className="mb-2 flex w-[calc(100vw-24px)] max-w-[350px] flex-col overflow-hidden rounded-xl border border-border bg-card/95 text-xs text-foreground shadow-2xl backdrop-blur-md">
+            <div className="flex items-center justify-between gap-2 border-b border-border/70 px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`size-2 rounded-full ${
+                    connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                  }`}
+                />
+                <span className="font-bold text-foreground">{t('title')}</span>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  · {t('onlineCount', { count: displayOnline })}
+                </span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={toggleCursors}
+                  aria-pressed={showCursors}
+                  className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
+                    showCursors
+                      ? 'border-primary/40 text-primary'
+                      : 'border-border/70 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {showCursors ? t('cursorsOn') : t('cursorsOff')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label={t('closeAria')}
+                  className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="border-b border-border/60 bg-background/40 px-3 py-2">
+              {presence.users.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {presence.users.map((user) => (
+                    <a
+                      key={user.githubId}
+                      href={`https://github.com/${user.login}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border/80 bg-card/80 px-2 py-0.5 text-[11px] text-foreground/90 transition-colors hover:border-primary/50 hover:text-primary"
+                    >
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.login}
+                        className="size-3.5 rounded-full"
+                      />
+                      <span>@{user.login}</span>
+                      <span className="text-[10px] text-muted-foreground">{user.page}</span>
+                    </a>
+                  ))}
+                  {presence.guestsCount > 0 && (
+                    <span className="text-[11px] text-muted-foreground">
+                      {t('guestsSuffix', { count: presence.guestsCount })}
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  {t('nobodySignedIn')}
+                  {presence.guestsCount > 0
+                    ? ` · ${t('guestsSuffix', { count: presence.guestsCount })}`
+                    : ''}
+                </p>
+              )}
+            </div>
+
+            <div className="h-52 space-y-2.5 overflow-y-auto px-3 py-2.5">
+              {messages.length === 0 ? (
+                <p className="py-12 text-center text-[11px] text-muted-foreground">
+                  {t('emptyChat')}
+                </p>
+              ) : (
+                messages.map((msg) => (
+                  <div key={msg.id} className="group flex items-start gap-2">
+                    <img
+                      src={msg.avatarUrl}
+                      alt={msg.login}
+                      className="mt-0.5 size-5 shrink-0 rounded-full"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 truncate">
+                          <span className="font-semibold text-primary/95">@{msg.login}</span>
+                          <span className="text-[10px] text-muted-foreground tabular-nums">
+                            {formatTime(new Date(msg.createdAt))}
+                          </span>
+                        </div>
+                        {isOwner && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(msg.id)}
+                            aria-label={t('deleteAria')}
+                            className="rounded p-0.5 text-muted-foreground opacity-60 transition-opacity hover:text-destructive group-hover:opacity-100"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        )}
+                      </div>
+                      <p className="break-words text-foreground/90 leading-snug">{msg.message}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+              <div ref={feedEndRef} />
+            </div>
+
+            <div className="border-t border-border/70 p-2.5">
+              {self ? (
+                <form onSubmit={handleSubmit} className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={280}
+                      value={draft}
+                      onChange={(event) => {
+                        setDraft(event.target.value);
+                        if (error) setError(null);
+                      }}
+                      placeholder={t('inputPlaceholder')}
+                      aria-label={t('inputPlaceholder')}
+                      className="min-w-0 flex-1 rounded border border-border bg-background/90 px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!draft.trim() || !connected}
+                      aria-label={t('sendAria')}
+                      className="flex size-7 shrink-0 items-center justify-center rounded border border-primary/50 bg-primary/15 text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
+                    >
+                      <Send className="size-3.5" />
+                    </button>
+                  </div>
+                  {error && <p className="text-[11px] text-destructive">{error}</p>}
+                </form>
+              ) : (
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate text-muted-foreground">{t('signInPrompt')}</span>
+                  <a
+                    href={`/api/auth/github?next=${encodeURIComponent(pathname)}`}
+                    className="shrink-0 rounded border border-primary/50 bg-primary/10 px-2 py-1 font-medium text-primary transition-colors hover:bg-primary/20"
+                  >
+                    {t('signInButton')}
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-expanded={open}
+          aria-label={open ? t('closeAria') : t('openAria')}
+          className="flex items-center gap-2 rounded-full border border-border bg-card/85 px-3 py-1.5 text-xs text-foreground shadow-lg backdrop-blur-sm transition-colors hover:border-primary/50 hover:text-primary"
+        >
+          <span
+            className={`size-2 rounded-full ${
+              connected ? 'bg-emerald-400 animate-pulse' : 'bg-muted-foreground/60'
+            }`}
+          />
+          {presence.users.length > 0 && (
+            <span className="flex -space-x-1.5">
+              {presence.users.slice(0, 3).map((user) => (
+                <img
+                  key={user.githubId}
+                  src={user.avatarUrl}
+                  alt={user.login}
+                  className="size-4 rounded-full ring-1 ring-card"
+                />
+              ))}
+            </span>
+          )}
+          <span className="tabular-nums">{t('onlineCount', { count: displayOnline })}</span>
+          <MessageSquare className="size-3.5 text-muted-foreground" aria-hidden="true" />
+          {unreadCount > 0 && (
+            <span className="rounded-full bg-primary px-1.5 py-0.2 text-[10px] font-bold text-primary-foreground tabular-nums">
+              +{unreadCount}
+            </span>
+          )}
+        </button>
+      </div>
+    </ModalPortal>
+  );
+}
