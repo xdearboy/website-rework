@@ -21,6 +21,7 @@ spec:
     spec:
       # defined in kube/manifests/platform/priority-and-disruption.yaml
       priorityClassName: platform-critical
+      automountServiceAccountToken: false
       affinity:
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
@@ -30,25 +31,74 @@ spec:
                   matchLabels:
                     app: portfolio
                 topologyKey: kubernetes.io/hostname
+      volumes:
+        - name: web-tmp
+          emptyDir: {}
+        - name: api-tmp
+          emptyDir: {}
       containers:
-        - name: portfolio
-          image: {{ $.Values.werf.image.portfolio }}
+        - name: web
+          image: {{ $.Values.werf.image.web }}
           imagePullPolicy: Always
           ports:
-            - containerPort: 80
+            - name: http
+              containerPort: 8080
               protocol: TCP
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: web-tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: "10m"
+              memory: "32Mi"
+            limits:
+              cpu: "100m"
+              memory: "128Mi"
+          readinessProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /index.html
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+        - name: api
+          image: {{ $.Values.werf.image.api }}
+          imagePullPolicy: Always
+          ports:
+            - name: api
+              containerPort: 3000
+              protocol: TCP
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: api-tmp
+              mountPath: /tmp
           env:
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
                   name: postgres-credentials
                   key: url
-            - name: BLOCKED_API_KEY
-              value: "dfa8492049e29a92bc31920198deac88"
-            - name: SITE_URL
-              value: https://d3vo.ru
-            - name: PROMETHEUS_URL
-              value: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
             - name: OWNER_GITHUB_ID
               value: "105206420"
             - name: GITHUB_CLIENT_ID
@@ -61,24 +111,60 @@ spec:
                 secretKeyRef:
                   name: github-oauth
                   key: client_secret
+            - name: GNOME_LLM_API_URL
+              valueFrom:
+                secretKeyRef:
+                  name: gnome-llm
+                  key: api_url
+                  optional: true
+            - name: GNOME_LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gnome-llm
+                  key: api_key
+                  optional: true
+            - name: GNOME_LLM_MODEL
+              valueFrom:
+                secretKeyRef:
+                  name: gnome-llm
+                  key: model
+                  optional: true
+            - name: GNOME_LLM_FALLBACK_API_URL
+              valueFrom:
+                secretKeyRef:
+                  name: gnome-llm
+                  key: fallback_api_url
+                  optional: true
+            - name: GNOME_LLM_FALLBACK_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: gnome-llm
+                  key: fallback_api_key
+                  optional: true
+            - name: GNOME_LLM_FALLBACK_MODEL
+              valueFrom:
+                secretKeyRef:
+                  name: gnome-llm
+                  key: fallback_model
+                  optional: true
           resources:
             requests:
-              cpu: "50m"
-              memory: "192Mi"
+              cpu: "40m"
+              memory: "128Mi"
             limits:
-              cpu: "300m"
-              memory: "512Mi"
+              cpu: "200m"
+              memory: "384Mi"
           readinessProbe:
             httpGet:
-              path: /
-              port: 80
+              path: /api/health
+              port: api
             initialDelaySeconds: 2
-            periodSeconds: 3
+            periodSeconds: 5
             failureThreshold: 3
           livenessProbe:
             httpGet:
-              path: /
-              port: 80
+              path: /api/health
+              port: api
             initialDelaySeconds: 10
             periodSeconds: 30
       imagePullSecrets:

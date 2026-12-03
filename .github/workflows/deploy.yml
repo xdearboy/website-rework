@@ -17,12 +17,35 @@ jobs:
           docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
             "bun install --frozen-lockfile && bun run build"
 
-      # runs under real node, not bun: that is the production runtime, and it is where
-      # the elysia node adapter behaves differently
+      # vitest runs under node because tinypool relies on worker_threads APIs
+      # that bun does not support yet; production runs native bun
       - name: Lint, typecheck and test
         run: |
           docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/library/node:20-alpine sh -c \
-            "npx biome ci src plugins scripts && npx tsc --noEmit && npx vitest run"
+            "npx biome ci src plugins scripts e2e && npx tsc --noEmit && npx knip --no-progress && npx vitest run"
+
+      - name: Verify Postgres schema and queries
+        run: |
+          net="ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker network create "$net" >/dev/null
+          trap 'docker rm -f "pg-${net}" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "pg-${net}" --network "$net" \
+            -e POSTGRES_USER=portfolio \
+            -e POSTGRES_PASSWORD=portfolio \
+            -e POSTGRES_DB=portfolio \
+            mirror.gcr.io/library/postgres:16-alpine >/dev/null
+          docker run --rm --network "$net" \
+            -e DATABASE_URL="postgresql://portfolio:portfolio@pg-${net}:5432/portfolio" \
+            -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine \
+            bun run scripts/verify-db.ts
+
+      - name: Verify Docker builds (web and api)
+        run: |
+          docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
+            "apk add --no-cache git >/dev/null && git config --global --add safe.directory /app && bun run scripts/generate-changelog.ts"
+          docker build --target web -t "portfolio-web-ci-${GITHUB_RUN_ID}" .
+          docker build --target api -t "portfolio-api-ci-${GITHUB_RUN_ID}" .
+          docker rmi "portfolio-web-ci-${GITHUB_RUN_ID}" "portfolio-api-ci-${GITHUB_RUN_ID}" >/dev/null 2>&1 || true
 
   converge:
     needs: test
@@ -96,6 +119,26 @@ jobs:
             --from-literal=client_id="$GH_OAUTH_CLIENT_ID" \
             --from-literal=client_secret="$GH_OAUTH_CLIENT_SECRET" \
             --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Ensure Gnome LLM secret
+        env:
+          GNOME_LLM_API_KEY: ${{ secrets.GNOME_LLM_API_KEY }}
+          GNOME_LLM_API_URL: ${{ vars.GNOME_LLM_API_URL }}
+          GNOME_LLM_MODEL: ${{ vars.GNOME_LLM_MODEL }}
+          GNOME_LLM_FALLBACK_API_KEY: ${{ secrets.GNOME_LLM_FALLBACK_API_KEY }}
+          GNOME_LLM_FALLBACK_API_URL: ${{ vars.GNOME_LLM_FALLBACK_API_URL }}
+          GNOME_LLM_FALLBACK_MODEL: ${{ vars.GNOME_LLM_FALLBACK_MODEL }}
+        run: |
+          if [ -n "$GNOME_LLM_API_KEY" ] || [ -n "$GNOME_LLM_API_URL" ] || [ -n "$GNOME_LLM_FALLBACK_API_KEY" ] || [ -n "$GNOME_LLM_FALLBACK_API_URL" ]; then
+            kubectl create secret generic gnome-llm \
+              --from-literal=api_key="$GNOME_LLM_API_KEY" \
+              --from-literal=api_url="$GNOME_LLM_API_URL" \
+              --from-literal=model="$GNOME_LLM_MODEL" \
+              --from-literal=fallback_api_key="$GNOME_LLM_FALLBACK_API_KEY" \
+              --from-literal=fallback_api_url="$GNOME_LLM_FALLBACK_API_URL" \
+              --from-literal=fallback_model="$GNOME_LLM_FALLBACK_MODEL" \
+              --dry-run=client -o yaml | kubectl apply -f -
+          fi
 
       - name: Converge
         run: |

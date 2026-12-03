@@ -6,6 +6,10 @@
     "enabled": true,
     "rules": {
       "recommended": true,
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
       "suspicious": {
         "noExplicitAny": "off"
       },
@@ -31,7 +35,7 @@
     }
   },
   "files": {
-    "include": ["src/**", "plugins/**", "scripts/**"],
+    "include": ["src/**", "plugins/**", "scripts/**", "e2e/**"],
     "ignore": ["src/__tests__", "plugins/__tests__", "src/shared/layout/PixelBlast.tsx"]
   }
 }

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": ["src/server/index.ts", "scripts/*.ts", "plugins/*.ts"],
+  "project": ["src/**/*.{ts,tsx}", "plugins/**/*.ts", "scripts/**/*.ts", "e2e/**/*.ts"],
+  "ignoreDependencies": ["postcss-load-config", "tailwindcss", "tw-animate-css"],
+  "ignoreExportsUsedInFile": true
+}

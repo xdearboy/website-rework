@@ -4,3 +4,7 @@ npx biome check src plugins scripts || {
   echo "pre-commit: biome failed, run 'bun run check' to fix"
   exit 1
 }
+
+if command -v codegraph >/dev/null 2>&1; then
+  codegraph sync >/dev/null 2>&1 || true
+fi
