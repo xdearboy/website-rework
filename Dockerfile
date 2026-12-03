@@ -34,6 +34,7 @@ COPY tsconfig.json ./
 COPY src/server ./src/server
 COPY src/features/wishlist/data.ts ./src/features/wishlist/data.ts
 COPY src/features/wishlist/types.ts ./src/features/wishlist/types.ts
+COPY src/features/home/lib/lastfm-client.ts ./src/features/home/lib/lastfm-client.ts
 COPY src/shared/lib/winterCountdown.ts ./src/shared/lib/winterCountdown.ts
 RUN chown -R bun:bun /app
 

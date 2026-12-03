@@ -454,6 +454,21 @@ export default function WinterGnome() {
       showMicroToast(t('reactions.reserved'), 3200);
     };
 
+    const handleSnowball = (event: Event) => {
+      const custom = event as CustomEvent<{ clientX?: number; clientY?: number }>;
+      const rect = gnomeButtonRef.current?.getBoundingClientRect();
+      if (!rect || custom.detail?.clientX === undefined || custom.detail?.clientY === undefined) {
+        return;
+      }
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      if (Math.hypot(custom.detail.clientX - centerX, custom.detail.clientY - centerY) <= 56) {
+        setPose('dance');
+        setTimeout(() => setPose(perchRef.current ? 'sit' : 'idle'), 2400);
+        showMicroToast(t('reactions.snowballHit'), 2600);
+      }
+    };
+
     let konamiIdx = 0;
     let typedWord = '';
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -487,6 +502,7 @@ export default function WinterGnome() {
 
     window.addEventListener('site:live-event', handleLiveEvent);
     window.addEventListener('site:wishlist-reserved', handleWishlistReserved);
+    window.addEventListener('site:snowball', handleSnowball);
     window.addEventListener('keydown', handleKeyDown);
 
     let holidayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -506,6 +522,7 @@ export default function WinterGnome() {
     return () => {
       window.removeEventListener('site:live-event', handleLiveEvent);
       window.removeEventListener('site:wishlist-reserved', handleWishlistReserved);
+      window.removeEventListener('site:snowball', handleSnowball);
       window.removeEventListener('keydown', handleKeyDown);
       if (holidayTimer) clearTimeout(holidayTimer);
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);

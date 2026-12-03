@@ -1,4 +1,5 @@
 import { Elysia, t } from 'elysia';
+import { fetchLastFmRecentTrack } from '../../features/home/lib/lastfm-client';
 import { wishlistItems } from '../../features/wishlist/data';
 import {
   OWNER_BIRTHDAY,
@@ -7,10 +8,20 @@ import {
 } from '../../shared/lib/winterCountdown';
 import { clientIp } from '../lib/client-ip';
 import { logWarn } from '../lib/logger';
+import { type StatusSummary, getStatusSummary } from './status';
 
 const LLM_TIMEOUT_MS = 8000;
+const LIVE_CONTEXT_TIMEOUT_MS = 1200;
+const LASTFM_CACHE_TTL_MS = 30_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
+
+const LASTFM_API_KEY = process.env.LASTFM_API_KEY ?? '3ccebef5f34a7ba295cee53acb50aa02';
+const LASTFM_USERNAME = process.env.LASTFM_USERNAME ?? 'xdearboy';
+
+const STATUS_QUERY_RE =
+  /статус|серв|под|поды|нод|кластер|упал|лежит|uptime|status|node|site|ping|монитор/i;
+const MUSIC_QUERY_RE = /музык|трек|песн|слуша|играет|last\.?fm|spotify|music|song|track|play/i;
 
 export type GnomeAction = 'dance' | 'fireworks' | 'snowstorm';
 
@@ -23,6 +34,8 @@ export interface GnomeLlmConfig {
 export interface GnomeRouteDeps {
   getConfigs: () => GnomeLlmConfig[];
   now: () => number;
+  getLiveStatus?: () => Promise<StatusSummary>;
+  getNowPlaying?: () => Promise<string | null>;
 }
 
 function resolveProviderEntry(
@@ -133,7 +146,91 @@ function buildPageContext(page: string): string {
   return 'Current page / (home): @xdearboy — mid-level DevOps & fullstack engineer (Python/JS/TS/Rust, k8s, Linux, photography); shows GitHub repos, commit heatmap, WakaTime stats, 88x31 badge.';
 }
 
-function buildSystemPrompt(lang: 'ru' | 'en', page: string, currentTime: Date): string {
+let lastFmCache: { fetchedAt: number; trackLine: string | null } | null = null;
+
+async function fetchDefaultNowPlaying(): Promise<string | null> {
+  const now = Date.now();
+  if (lastFmCache && now - lastFmCache.fetchedAt < LASTFM_CACHE_TTL_MS) {
+    return lastFmCache.trackLine;
+  }
+
+  try {
+    const track = await fetchLastFmRecentTrack({
+      apiKey: LASTFM_API_KEY,
+      username: LASTFM_USERNAME,
+      signal: AbortSignal.timeout(LIVE_CONTEXT_TIMEOUT_MS),
+    });
+    const trackLine = track ? `${track.artist['#text']} — ${track.name}` : null;
+    lastFmCache = { fetchedAt: now, trackLine };
+    return trackLine;
+  } catch {
+    return lastFmCache?.trackLine ?? null;
+  }
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+  } catch {
+    return null;
+  }
+}
+
+async function buildLiveFacts(
+  message: string,
+  page: string,
+  deps: GnomeRouteDeps
+): Promise<string> {
+  const wantsStatus = page.startsWith('/status') || STATUS_QUERY_RE.test(message);
+  const wantsMusic = MUSIC_QUERY_RE.test(message);
+  if (!wantsStatus && !wantsMusic) return '';
+
+  const [statusResult, musicResult] = await Promise.all([
+    wantsStatus
+      ? withTimeout((deps.getLiveStatus ?? getStatusSummary)(), LIVE_CONTEXT_TIMEOUT_MS)
+      : Promise.resolve(null),
+    wantsMusic
+      ? withTimeout((deps.getNowPlaying ?? fetchDefaultNowPlaying)(), LIVE_CONTEXT_TIMEOUT_MS)
+      : Promise.resolve(null),
+  ]);
+
+  const parts: string[] = [];
+  if (statusResult?.available) {
+    const upSites = statusResult.sites.filter((site) => site.up).length;
+    const upNodes = statusResult.nodes.filter((node) => node.up).length;
+    const downTargets = [...statusResult.sites, ...statusResult.nodes]
+      .filter((target) => !target.up)
+      .map((target) => target.name)
+      .slice(0, 3);
+    parts.push(
+      `Live k3s status: sites ${upSites}/${statusResult.sites.length} up, nodes ${upNodes}/${statusResult.nodes.length} up${
+        downTargets.length > 0 ? ` (down: ${downTargets.join(', ')})` : ' (all green)'
+      }.`
+    );
+  } else if (wantsStatus) {
+    parts.push('Live k3s status: Prometheus temporarily unreachable from this instance.');
+  }
+
+  if (wantsMusic) {
+    parts.push(
+      musicResult
+        ? `Live Last.fm: @xdearboy is listening to "${musicResult}".`
+        : 'Live Last.fm: nothing scrobbling right now.'
+    );
+  }
+
+  return parts.join(' ');
+}
+
+function buildSystemPrompt(
+  lang: 'ru' | 'en',
+  page: string,
+  currentTime: Date,
+  liveFacts = ''
+): string {
   const newYear = getNewYearCountdown(currentTime);
   const birthday = OWNER_BIRTHDAY ? getBirthdayCountdown(OWNER_BIRTHDAY, currentTime) : null;
 
@@ -142,10 +239,13 @@ function buildSystemPrompt(lang: 'ru' | 'en', page: string, currentTime: Date): 
     'You climb UI blocks with your pixel ladder, sit on cards, sip cocoa, watch pods, and love dancing.',
     `Reply in grammatically clean ${lang === 'en' ? 'English' : 'Russian'}: cozy, witty, helpful, 1-2 short sentences (<240 chars, plain text, no markdown).`,
     buildPageContext(page),
+    liveFacts,
     'Other routes: /, /blog, /wishlist, /gallery, /guestbook, /status, /uses, /donate, /wpw.',
     `Calendar (mention ONLY if asked): ${newYear.parts.days}d until New Year${birthday ? `, ${birthday.days}d until @xdearboy bday Dec 29` : ''}. Never invent facts.`,
     'Action tags: append [dance] ONLY if asked to dance; [fireworks] ONLY if asked for fireworks/confetti; [snowstorm] ONLY if asked for a snowstorm/blizzard.',
-  ].join(' ');
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 interface ChatCompletionMessage {
@@ -256,8 +356,9 @@ export function createGnomeRoutes(deps: GnomeRouteDeps) {
           content: entry.text.slice(0, 140),
         }));
 
+      const liveFacts = await buildLiveFacts(message, page, deps);
       const messages: ChatCompletionMessage[] = [
-        { role: 'system', content: buildSystemPrompt(lang, page, new Date(nowMs)) },
+        { role: 'system', content: buildSystemPrompt(lang, page, new Date(nowMs), liveFacts) },
         ...recentHistory,
         { role: 'user', content: message },
       ];

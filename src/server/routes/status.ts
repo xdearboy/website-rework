@@ -236,7 +236,7 @@ async function loadStatus(): Promise<StatusSummary> {
   };
 }
 
-export const statusRoutes = new Elysia().get('/api/status', async () => {
+export async function getStatusSummary(): Promise<StatusSummary> {
   if (cache && Date.now() - cache.timestamp < CACHE_TTL) return cache.data;
 
   try {
@@ -252,4 +252,6 @@ export const statusRoutes = new Elysia().get('/api/status', async () => {
     logError('status-load-failed', error);
     return UNAVAILABLE;
   }
-});
+}
+
+export const statusRoutes = new Elysia().get('/api/status', () => getStatusSummary());

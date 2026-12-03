@@ -26,6 +26,7 @@
     "chat": "fresh message in live chat!",
     "reserved": "whoa, someone reserved a gift!",
     "holiday": "happy holidays! winter fireworks for you!",
-    "easterEgg": "secret snowstorm unlocked!"
+    "easterEgg": "secret snowstorm unlocked!",
+    "snowballHit": "brrr, direct snowball hit!"
   }
 }

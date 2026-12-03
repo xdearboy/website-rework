@@ -99,6 +99,13 @@ describe('gnome routes', () => {
           },
         ],
         now: () => Date.now(),
+        getLiveStatus: async () => ({
+          available: false,
+          sites: [],
+          nodes: [],
+          windowDays: 30,
+          checkedAt: new Date().toISOString(),
+        }),
       })
     );
 
@@ -137,5 +144,72 @@ describe('gnome routes', () => {
       reply: 'подики зелёные, кофе тёплый!',
       action: 'dance',
     });
+  });
+
+  it('injects live k3s status and Last.fm track context only when asked', async () => {
+    const fetchMock = vi.fn(
+      async (_url: unknown, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: 'все ноды живы, играет Crystal Castles!' } }],
+          }),
+          { headers: { 'content-type': 'application/json' } }
+        )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const app = new Elysia().use(
+      createGnomeRoutes({
+        getConfigs: () => [
+          {
+            apiUrl: 'https://api.groq.com/openai/v1/chat/completions',
+            apiKey: 'gsk_test',
+            model: 'qwen/qwen3.8-27b',
+          },
+        ],
+        now: () => Date.now(),
+        getLiveStatus: async () => ({
+          available: true,
+          sites: [
+            {
+              name: 'd3vo.ru',
+              url: 'https://d3vo.ru',
+              up: true,
+              latencyMs: 25,
+              uptime: 1,
+              statusCode: 200,
+              certExpiryDays: 40,
+              phases: null,
+              stale: false,
+              locationKey: 'frankfurt',
+              hoster: 'Intezio',
+            },
+          ],
+          nodes: [],
+          windowDays: 30,
+          checkedAt: new Date().toISOString(),
+        }),
+        getNowPlaying: async () => 'Crystal Castles — Suffocation',
+      })
+    );
+
+    const res = await app.handle(
+      new Request('https://d3vo.ru/api/gnome/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          message: 'как серваки и какая музыка играет?',
+          lang: 'ru',
+          page: '/',
+        }),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const reqInit = fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined;
+    const body = JSON.parse(reqInit?.body ?? '{}') as { messages?: Array<{ content: string }> };
+    const systemContent = body.messages?.[0]?.content ?? '';
+    expect(systemContent).toContain('sites 1/1 up');
+    expect(systemContent).toContain('Crystal Castles — Suffocation');
   });
 });
