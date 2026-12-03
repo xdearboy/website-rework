@@ -16,6 +16,7 @@
   "rateLimited": "wait {{seconds}}s before sending another message",
   "sendFailed": "failed to send message",
   "gamesButton": "games",
+  "scoreBadge": "score: {{wins}}W · {{losses}}L · {{draws}}D",
   "snowballButton": "snowballs",
   "snowballActiveHint": "click anywhere on the page to throw a snowball!",
   "rps": {

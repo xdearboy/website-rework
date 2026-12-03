@@ -16,6 +16,7 @@
   "rateLimited": "подожди {{seconds}} сек. перед следующим сообщением",
   "sendFailed": "не удалось отправить сообщение",
   "gamesButton": "игры",
+  "scoreBadge": "счёт: {{wins}}В · {{losses}}П · {{draws}}Н",
   "snowballButton": "снежки",
   "snowballActiveHint": "кликни в любое место страницы, чтобы кинуть снежок!",
   "rps": {

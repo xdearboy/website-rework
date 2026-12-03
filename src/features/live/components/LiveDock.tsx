@@ -19,7 +19,7 @@ import {
   fetchLiveState,
   getOrCreateLiveClientId,
 } from '../lib/live-client';
-import { type RpsChoice, hashRpsCommit, pickRandomRpsChoice } from '../lib/rps';
+import { type RpsChoice, hashRpsCommit, pickRandomRpsChoice, resolveRpsWinner } from '../lib/rps';
 import { createEmptyTttBoard, pickTttBotMove, resolveTttOutcome } from '../lib/ttt';
 import RpsDuelBar, { type ActiveDuel, verifyRpsReveal } from './RpsDuelBar';
 import TicTacToeBar, { type ActiveTttGame } from './TicTacToeBar';
@@ -204,6 +204,7 @@ export default function LiveDock() {
   const [gameMode, setGameMode] = useState<'rps' | 'ttt'>('rps');
   const [duel, setDuel] = useState<ActiveDuel | null>(null);
   const [tttGame, setTttGame] = useState<ActiveTttGame | null>(null);
+  const [gameScore, setGameScore] = useState({ wins: 0, losses: 0, draws: 0 });
   const [snowballMode, setSnowballMode] = useState(false);
   const [showCursors, setShowCursors] = useState<boolean>(readCursorsPreference);
   const [docHeight, setDocHeight] = useState<number>(getDocumentHeight);
@@ -225,6 +226,7 @@ export default function LiveDock() {
   const snowballModeRef = useRef(snowballMode);
   snowballModeRef.current = snowballMode;
   const feedEndRef = useRef<HTMLDivElement>(null);
+  const recordedMatchesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let cancelled = false;
@@ -319,6 +321,7 @@ export default function LiveDock() {
           return;
         }
         if (payload.type === 'snowball') {
+          if (payload.snowball.cursorId === clientIdRef.current) return;
           setSnowballs((prev) => [
             ...prev.slice(-11),
             { ...payload.snowball, createdAt: Date.now() },
@@ -470,8 +473,8 @@ export default function LiveDock() {
     const handlePointerDown = (event: PointerEvent) => {
       if (event.button !== 0) return;
       const throwingSnowball = snowballModeRef.current || event.shiftKey;
-      const target = event.target as HTMLElement | null;
-      const insideDock = Boolean(target?.closest('[data-live-dock]'));
+      const target = event.target;
+      const insideDock = target instanceof Element && Boolean(target.closest('[data-live-dock]'));
 
       if (throwingSnowball && insideDock) return;
 
@@ -479,27 +482,26 @@ export default function LiveDock() {
       const { dx, ny } = computeDocumentPointer(event.clientX, event.clientY);
 
       if (throwingSnowball) {
+        setSnowballs((prev) => [
+          ...prev.slice(-11),
+          {
+            ballId: `local_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            cursorId: clientIdRef.current,
+            label: 'you',
+            avatarUrl: null,
+            page: pathnameRef.current,
+            dx,
+            ny,
+            createdAt: Date.now(),
+          },
+        ]);
+        window.dispatchEvent(
+          new CustomEvent('site:snowball', {
+            detail: { clientX: event.clientX, clientY: event.clientY, label: 'you' },
+          })
+        );
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(JSON.stringify({ type: 'snowball', dx, ny, page: pathnameRef.current }));
-        } else {
-          setSnowballs((prev) => [
-            ...prev.slice(-11),
-            {
-              ballId: `local_${Date.now()}`,
-              cursorId: clientIdRef.current,
-              label: 'you',
-              avatarUrl: null,
-              page: pathnameRef.current,
-              dx,
-              ny,
-              createdAt: Date.now(),
-            },
-          ]);
-          window.dispatchEvent(
-            new CustomEvent('site:snowball', {
-              detail: { clientX: event.clientX, clientY: event.clientY, label: 'you' },
-            })
-          );
         }
         return;
       }
@@ -584,6 +586,48 @@ export default function LiveDock() {
     );
     setDuel((curr) => (curr && curr.duelId === duel.duelId ? { ...curr, revealed: true } : curr));
   }, [duel]);
+
+  useEffect(() => {
+    const selfId = clientIdRef.current;
+
+    if (duel && duel.phase === 'resolved' && duel.opponentId) {
+      const matchKey = `rps:${duel.duelId}`;
+      const isParticipant = duel.challengerId === selfId || duel.opponentId === selfId;
+      if (isParticipant && !recordedMatchesRef.current.has(matchKey)) {
+        const c1 = duel.choices[duel.challengerId];
+        const c2 = duel.choices[duel.opponentId];
+        if (c1 && c2) {
+          recordedMatchesRef.current.add(matchKey);
+          const winner = resolveRpsWinner(c1, c2);
+          setGameScore((prev) => {
+            if (winner === 'draw') return { ...prev, draws: prev.draws + 1 };
+            const iWon =
+              (winner === 'a' && duel.challengerId === selfId) ||
+              (winner === 'b' && duel.opponentId === selfId);
+            return iWon ? { ...prev, wins: prev.wins + 1 } : { ...prev, losses: prev.losses + 1 };
+          });
+        }
+      }
+    }
+
+    if (tttGame && tttGame.phase === 'resolved') {
+      const matchKey = `ttt:${tttGame.gameId}`;
+      const isParticipant = tttGame.playerXId === selfId || tttGame.playerOId === selfId;
+      if (isParticipant && !recordedMatchesRef.current.has(matchKey)) {
+        const outcome = resolveTttOutcome(tttGame.board);
+        if (outcome) {
+          recordedMatchesRef.current.add(matchKey);
+          setGameScore((prev) => {
+            if (outcome === 'draw') return { ...prev, draws: prev.draws + 1 };
+            const iWon =
+              (outcome === 'X' && tttGame.playerXId === selfId) ||
+              (outcome === 'O' && tttGame.playerOId === selfId);
+            return iWon ? { ...prev, wins: prev.wins + 1 } : { ...prev, losses: prev.losses + 1 };
+          });
+        }
+      }
+    }
+  }, [duel, tttGame]);
 
   const startOnlineChallenge = () => {
     const ws = wsRef.current;
@@ -991,29 +1035,39 @@ export default function LiveDock() {
 
             {(gamesOpen || duel !== null || tttGame !== null) && (
               <div>
-                <div className="flex items-center gap-1 border-b border-border/50 bg-background/50 px-3 py-1 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => setGameMode('rps')}
-                    className={`rounded px-1.5 py-0.5 transition-colors ${
-                      gameMode === 'rps'
-                        ? 'bg-primary/20 font-medium text-primary'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {t('rps.button')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGameMode('ttt')}
-                    className={`rounded px-1.5 py-0.5 transition-colors ${
-                      gameMode === 'ttt'
-                        ? 'bg-primary/20 font-medium text-primary'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {t('ttt.button')}
-                  </button>
+                <div className="flex items-center justify-between gap-2 border-b border-border/50 bg-background/50 px-3 py-1 text-[10px]">
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setGameMode('rps')}
+                      className={`rounded px-1.5 py-0.5 transition-colors ${
+                        gameMode === 'rps'
+                          ? 'bg-primary/20 font-medium text-primary'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {t('rps.button')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setGameMode('ttt')}
+                      className={`rounded px-1.5 py-0.5 transition-colors ${
+                        gameMode === 'ttt'
+                          ? 'bg-primary/20 font-medium text-primary'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {t('ttt.button')}
+                    </button>
+                  </div>
+                  {gameScore.wins + gameScore.losses + gameScore.draws > 0 && (
+                    <span
+                      data-testid="live-game-score"
+                      className="tabular-nums text-[10px] text-muted-foreground"
+                    >
+                      {t('scoreBadge', gameScore)}
+                    </span>
+                  )}
                 </div>
                 {gameMode === 'rps' ? (
                   <RpsDuelBar
