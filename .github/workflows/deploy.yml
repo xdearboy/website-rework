@@ -145,7 +145,7 @@ jobs:
       - name: Converge
         run: |
           . $(werf ci-env github --as-file)
-          werf converge \
+          bash .github/scripts/dretry werf converge \
             --repo ghcr.io/${{ github.repository }} \
             --release portfolio \
             --namespace default \

@@ -27,5 +27,7 @@ for attempt in 1 2 3; do
   args=("${args[@]//mirror.gcr.io\//docker.io\/}")
   if [ "$attempt" -eq 1 ] && [ "${args[0]}" = "docker" ] && [ "${args[1]:-}" = "build" ]; then
     args=(docker build --build-arg REGISTRY=docker.io "${args[@]:2}")
+  elif [ "${args[0]}" = "werf" ]; then
+    export DOCKER_REGISTRY=docker.io
   fi
 done

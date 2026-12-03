@@ -16,9 +16,12 @@ contextAddFiles:
 # .git is excluded from the build context, so vite cannot resolve the hash on
 # its own and would fall back to "dev"
 args:
+  REGISTRY: {{ env "DOCKER_REGISTRY" "mirror.gcr.io" }}
   GIT_COMMIT_HASH: {{ env "GITHUB_SHA" "dev" }}
 ---
 image: api
 dockerfile: Dockerfile
 target: api
 context: .
+args:
+  REGISTRY: {{ env "DOCKER_REGISTRY" "mirror.gcr.io" }}
