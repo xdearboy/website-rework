@@ -1,75 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { applyMeta } from './lib/html-meta';
-
-const SITE_URL = 'https://d3vo.ru';
-
-// nginx resolves /<route> to /<route>/index.html before the SPA fallback
-const PAGES: Array<{ route: string; title: string; description: string }> = [
-  {
-    route: 'blog',
-    title: 'блог — xdearboy',
-    description: 'заметки о коде, devops, инфраструктуре и не только.',
-  },
-  {
-    route: 'facts',
-    title: 'факты — xdearboy',
-    description:
-      'сухая выжимка: кто, где, на чём и что происходит прямо сейчас. часть значений живые.',
-  },
-  {
-    route: 'status',
-    title: 'статус — xdearboy',
-    description:
-      'живые проверки сайтов и нод кластера: доступность, задержки по фазам, аптайм за 7 дней.',
-  },
-  {
-    route: 'gallery',
-    title: 'галерея — xdearboy',
-    description: 'фотографии: плёнка, цифра, город и всё, что попалось под руку.',
-  },
-  {
-    route: 'uses',
-    title: 'uses — xdearboy',
-    description: 'железо, ос, редактор, терминал и весь остальной рабочий сетап.',
-  },
-  {
-    route: 'wpw',
-    title: 'синдром WPW — xdearboy',
-    description:
-      'личная история лечения синдрома Вольфа-Паркинсона-Уайта: две РЧА, холтеры и подробный разбор процедуры.',
-  },
-  {
-    route: 'degens',
-    title: 'degens — xdearboy',
-    description: 'архив переписок и хроник.',
-  },
-  {
-    route: 'donate',
-    title: 'донат — xdearboy',
-    description: 'поддержать проекты и сайт.',
-  },
-  {
-    route: 'guestbook',
-    title: 'гостевая книга — xdearboy',
-    description: 'оставить сообщение через github-аккаунт.',
-  },
-  {
-    route: 'changelog',
-    title: 'changelog — xdearboy',
-    description: 'история изменений сайта, собирается из коммитов.',
-  },
-];
+import { applyMeta, resolveOgImageUrl } from './lib/html-meta';
+import { PAGE_META_ENTRIES, SITE_URL } from './lib/page-meta-data';
 
 const PRIORITY: Record<string, string> = {
   blog: '0.8',
   blog_post: '0.7',
   gallery: '0.6',
-  facts: '0.6',
+  wishlist: '0.6',
   status: '0.6',
   wpw: '0.6',
-  degens: '0.5',
   donate: '0.5',
   guestbook: '0.5',
   uses: '0.4',
@@ -87,7 +28,7 @@ function urlEntry(loc: string, changefreq: string, priority: string): string {
 function buildSitemap(slugs: string[]): string {
   const entries = [
     urlEntry(`${SITE_URL}/`, 'weekly', '1.0'),
-    ...PAGES.map((page) =>
+    ...PAGE_META_ENTRIES.map((page) =>
       urlEntry(
         `${SITE_URL}/${page.route}`,
         page.route === 'blog' || page.route === 'guestbook' || page.route === 'changelog'
@@ -120,7 +61,8 @@ export function pageMetaPlugin(): Plugin {
 
       const indexHtml = fs.readFileSync(indexPath, 'utf8');
 
-      for (const page of PAGES) {
+      for (const page of PAGE_META_ENTRIES) {
+        const pageUrl = `${SITE_URL}/${page.route}`;
         const dir = path.join(outDir, page.route);
         fs.mkdirSync(dir, { recursive: true });
         fs.writeFileSync(
@@ -128,7 +70,21 @@ export function pageMetaPlugin(): Plugin {
           applyMeta(indexHtml, {
             title: page.title,
             description: page.description,
-            url: `${SITE_URL}/${page.route}`,
+            url: pageUrl,
+            image: resolveOgImageUrl(outDir, `${page.route}.png`),
+            imageAlt: page.title,
+            jsonLd: {
+              '@context': 'https://schema.org',
+              '@type': 'WebPage',
+              name: page.title,
+              description: page.description,
+              url: pageUrl,
+              isPartOf: {
+                '@type': 'WebSite',
+                name: 'd3vo.ru',
+                url: SITE_URL,
+              },
+            },
           })
         );
       }

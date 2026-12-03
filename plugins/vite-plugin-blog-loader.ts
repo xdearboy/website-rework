@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
 import type { Plugin } from 'vite';
-import { applyMeta } from './lib/html-meta';
+import { applyMeta, resolveOgImageUrl } from './lib/html-meta';
 
 export interface BlogLoaderOptions {
   contentDir?: string;
@@ -232,12 +232,31 @@ export function blogLoaderPlugin(options: BlogLoaderOptions = {}): Plugin {
       fs.mkdirSync(blogDir, { recursive: true });
 
       for (const post of generatedPosts) {
+        const postUrl = `${SITE_URL}/blog/${post.slug}`;
+        const fullTitle = `${post.title} — xdearboy`;
         const html = applyMeta(indexHtml, {
-          title: `${post.title} — xdearboy`,
+          title: fullTitle,
           description: post.excerpt,
-          url: `${SITE_URL}/blog/${post.slug}`,
+          url: postUrl,
           type: 'article',
           publishedTime: post.dateISO || undefined,
+          image: resolveOgImageUrl(outDir, `blog-${post.slug}.png`),
+          imageAlt: post.title,
+          tags: post.tags,
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'BlogPosting',
+            headline: post.title,
+            description: post.excerpt,
+            url: postUrl,
+            datePublished: post.dateISO || undefined,
+            keywords: post.tags.join(', '),
+            author: {
+              '@type': 'Person',
+              name: 'xdearboy',
+              url: SITE_URL,
+            },
+          },
         });
 
         fs.writeFileSync(path.join(blogDir, `${post.slug}.html`), html);
