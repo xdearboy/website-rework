@@ -35,6 +35,20 @@ export interface LiveClick extends LiveCursor {
   clickId: string;
 }
 
+export interface LiveSnowball extends LiveCursor {
+  ballId: string;
+}
+
+export type LiveTttAction = 'challenge' | 'accept' | 'move' | 'cancel';
+
+export interface LiveTttEvent {
+  gameId: string;
+  action: LiveTttAction;
+  senderId: string;
+  senderLabel: string;
+  index?: number;
+}
+
 export type LiveDuelAction = 'challenge' | 'accept' | 'commit' | 'reveal' | 'cancel';
 
 export interface LiveDuelEvent {
@@ -62,7 +76,9 @@ export type LiveServerEvent =
   | { type: 'delete'; id: number }
   | { type: 'cursor'; cursor: LiveCursor }
   | { type: 'click'; click: LiveClick }
+  | { type: 'snowball'; snowball: LiveSnowball }
   | { type: 'duel'; duel: LiveDuelEvent }
+  | { type: 'ttt'; ttt: LiveTttEvent }
   | { type: 'error'; code: string; message: string; retryAfter?: number };
 
 const CLIENT_ID_STORAGE_KEY = 'live-client-id';

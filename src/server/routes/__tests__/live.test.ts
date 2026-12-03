@@ -203,6 +203,35 @@ describe('live routes', () => {
       choice: undefined,
       nonce: undefined,
     });
+    expect(
+      parseClientAction({
+        type: 'snowball',
+        dx: -80,
+        ny: 0.65,
+        page: '/',
+      })
+    ).toEqual({
+      type: 'snowball',
+      dx: -80,
+      ny: 0.65,
+      page: '/',
+    });
+    expect(
+      parseClientAction({
+        type: 'ttt',
+        gameId: 'ttt_12345',
+        action: 'move',
+        index: 4,
+      })
+    ).toEqual({
+      type: 'ttt',
+      gameId: 'ttt_12345',
+      action: 'move',
+      index: 4,
+    });
+    expect(parseClientAction({ type: 'ttt', gameId: 'ttt_12345', action: 'move', index: 99 })).toBe(
+      null
+    );
     expect(sanitizeOAuthNext('/')).toBe('/');
     expect(sanitizeOAuthNext('/blog/prompp')).toBe('/blog/prompp');
     expect(sanitizeOAuthNext('https://evil.com')).toBe('/guestbook');

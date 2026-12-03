@@ -8,6 +8,7 @@ import {
   type LiveNotifyEvent,
   type LiveOnlineUser,
   type LivePresenceSnapshot,
+  type LiveTttAction,
   type SessionUser,
   deleteLiveMessage,
   getLivePresenceSnapshot,
@@ -26,6 +27,7 @@ const MAX_LIVE_MESSAGE_LENGTH = 280;
 const PRESENCE_COALESCE_MS = 50;
 const CURSOR_BROADCAST_MIN_MS = 45;
 const CLICK_BROADCAST_MIN_MS = 120;
+const SNOWBALL_BROADCAST_MIN_MS = 280;
 const DUEL_BROADCAST_MIN_MS = 150;
 const DUEL_ACTIONS: ReadonlySet<LiveDuelAction> = new Set([
   'challenge',
@@ -34,6 +36,7 @@ const DUEL_ACTIONS: ReadonlySet<LiveDuelAction> = new Set([
   'reveal',
   'cancel',
 ]);
+const TTT_ACTIONS: ReadonlySet<LiveTttAction> = new Set(['challenge', 'accept', 'move', 'cancel']);
 const RPS_CHOICES = new Set<'rock' | 'paper' | 'scissors'>(['rock', 'paper', 'scissors']);
 
 export interface LiveRouteDeps {
@@ -61,6 +64,7 @@ interface ClientConnection {
   user: SessionUser | null;
   lastCursorAt: number;
   lastClickAt: number;
+  lastSnowballAt: number;
   lastDuelAt: number;
   send: (payload: string) => void;
 }
@@ -71,6 +75,7 @@ type ClientIncomingAction =
   | { type: 'delete'; id: number }
   | { type: 'cursor'; dx: number; ny: number; page?: string }
   | { type: 'click'; dx: number; ny: number; page?: string }
+  | { type: 'snowball'; dx: number; ny: number; page?: string }
   | {
       type: 'duel';
       duelId: string;
@@ -79,7 +84,8 @@ type ClientIncomingAction =
       commit?: string;
       choice?: 'rock' | 'paper' | 'scissors';
       nonce?: string;
-    };
+    }
+  | { type: 'ttt'; gameId: string; action: LiveTttAction; index?: number };
 
 export function sanitizeLivePage(raw: unknown): string {
   if (typeof raw !== 'string') return '/';
@@ -99,7 +105,7 @@ function sanitizeClientId(raw: unknown): string {
 
 function parsePointerPayload(
   obj: Record<string, unknown>,
-  type: 'cursor' | 'click'
+  type: 'cursor' | 'click' | 'snowball'
 ): ClientIncomingAction | null {
   if (
     typeof obj.dx !== 'number' ||
@@ -155,6 +161,37 @@ function parseDuelPayload(obj: Record<string, unknown>): ClientIncomingAction | 
   };
 }
 
+function parseTttPayload(obj: Record<string, unknown>): ClientIncomingAction | null {
+  if (
+    typeof obj.gameId !== 'string' ||
+    !/^[a-zA-Z0-9_-]{6,40}$/.test(obj.gameId) ||
+    typeof obj.action !== 'string' ||
+    !TTT_ACTIONS.has(obj.action as LiveTttAction)
+  ) {
+    return null;
+  }
+
+  let index: number | undefined;
+  if (obj.action === 'move') {
+    if (
+      typeof obj.index !== 'number' ||
+      !Number.isInteger(obj.index) ||
+      obj.index < 0 ||
+      obj.index > 8
+    ) {
+      return null;
+    }
+    index = obj.index;
+  }
+
+  return {
+    type: 'ttt',
+    gameId: obj.gameId,
+    action: obj.action as LiveTttAction,
+    index,
+  };
+}
+
 export function parseClientAction(raw: unknown): ClientIncomingAction | null {
   let candidate: unknown = raw;
   if (typeof raw === 'string') {
@@ -179,11 +216,14 @@ export function parseClientAction(raw: unknown): ClientIncomingAction | null {
   if (obj.type === 'delete' && typeof obj.id === 'number' && Number.isInteger(obj.id)) {
     return { type: 'delete', id: obj.id };
   }
-  if (obj.type === 'cursor' || obj.type === 'click') {
+  if (obj.type === 'cursor' || obj.type === 'click' || obj.type === 'snowball') {
     return parsePointerPayload(obj, obj.type);
   }
   if (obj.type === 'duel') {
     return parseDuelPayload(obj);
+  }
+  if (obj.type === 'ttt') {
+    return parseTttPayload(obj);
   }
   return null;
 }
@@ -405,6 +445,7 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
           user,
           lastCursorAt: 0,
           lastClickAt: 0,
+          lastSnowballAt: 0,
           lastDuelAt: 0,
           send: (payload) => ws.send(payload),
         });
@@ -480,14 +521,25 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
           return;
         }
 
-        if (action.type === 'cursor' || action.type === 'click') {
-          const isClick = action.type === 'click';
+        if (action.type === 'cursor' || action.type === 'click' || action.type === 'snowball') {
           const now = Date.now();
-          const lastAt = isClick ? client.lastClickAt : client.lastCursorAt;
-          const minInterval = isClick ? CLICK_BROADCAST_MIN_MS : CURSOR_BROADCAST_MIN_MS;
+          const minInterval =
+            action.type === 'snowball'
+              ? SNOWBALL_BROADCAST_MIN_MS
+              : action.type === 'click'
+                ? CLICK_BROADCAST_MIN_MS
+                : CURSOR_BROADCAST_MIN_MS;
+          const lastAt =
+            action.type === 'snowball'
+              ? client.lastSnowballAt
+              : action.type === 'click'
+                ? client.lastClickAt
+                : client.lastCursorAt;
           if (now - lastAt < minInterval) return;
 
-          if (isClick) {
+          if (action.type === 'snowball') {
+            client.lastSnowballAt = now;
+          } else if (action.type === 'click') {
             client.lastClickAt = now;
           } else {
             client.lastCursorAt = now;
@@ -502,36 +554,52 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
             dx: action.dx,
             ny: action.ny,
           };
-          try {
-            await deps.publishEvent(
-              isClick
+          const eventPayload: LiveNotifyEvent =
+            action.type === 'snowball'
+              ? { type: 'snowball', snowball: { ...baseCursor, ballId: randomUUID() } }
+              : action.type === 'click'
                 ? { type: 'click', click: { ...baseCursor, clickId: randomUUID() } }
-                : { type: 'cursor', cursor: baseCursor }
-            );
+                : { type: 'cursor', cursor: baseCursor };
+          try {
+            await deps.publishEvent(eventPayload);
           } catch {
             // ignore transient cursor broadcast errors
           }
           return;
         }
 
-        if (action.type === 'duel') {
+        if (action.type === 'duel' || action.type === 'ttt') {
           const now = Date.now();
           if (now - client.lastDuelAt < DUEL_BROADCAST_MIN_MS) return;
           client.lastDuelAt = now;
+          const senderLabel = client.user ? `@${client.user.login}` : 'guest';
           try {
-            await deps.publishEvent({
-              type: 'duel',
-              duel: {
-                duelId: action.duelId,
-                action: action.action,
-                senderId: client.clientId,
-                senderLabel: client.user ? `@${client.user.login}` : 'guest',
-                targetId: action.targetId,
-                commit: action.commit,
-                choice: action.choice,
-                nonce: action.nonce,
-              },
-            });
+            if (action.type === 'duel') {
+              await deps.publishEvent({
+                type: 'duel',
+                duel: {
+                  duelId: action.duelId,
+                  action: action.action,
+                  senderId: client.clientId,
+                  senderLabel,
+                  targetId: action.targetId,
+                  commit: action.commit,
+                  choice: action.choice,
+                  nonce: action.nonce,
+                },
+              });
+            } else {
+              await deps.publishEvent({
+                type: 'ttt',
+                ttt: {
+                  gameId: action.gameId,
+                  action: action.action,
+                  senderId: client.clientId,
+                  senderLabel,
+                  index: action.index,
+                },
+              });
+            }
           } catch {
             // ignore transient duel broadcast errors
           }

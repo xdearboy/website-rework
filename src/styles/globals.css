@@ -318,3 +318,22 @@
 .cursor-ripple {
   animation: cursor-ripple 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+@keyframes snowball-splat {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -130%) scale(0.55);
+  }
+  38% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.85);
+  }
+}
+
+.snowball-splat {
+  animation: snowball-splat 0.72s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}

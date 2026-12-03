@@ -15,6 +15,9 @@
   "cursorsOff": "курсоры: выкл",
   "rateLimited": "подожди {{seconds}} сек. перед следующим сообщением",
   "sendFailed": "не удалось отправить сообщение",
+  "gamesButton": "игры",
+  "snowballButton": "снежки",
+  "snowballActiveHint": "кликни в любое место страницы, чтобы кинуть снежок!",
   "rps": {
     "button": "кнб",
     "title": "камень-ножницы-бумага",
@@ -32,5 +35,13 @@
     "rock": "камень",
     "paper": "бумага",
     "scissors": "ножницы"
+  },
+  "ttt": {
+    "button": "х/о",
+    "title": "крестики-нолики",
+    "challengeAll": "позвать в х/о",
+    "incoming": "{{player}} зовёт в крестики-нолики!",
+    "yourTurn": "твой ход ({{mark}})",
+    "theirTurn": "ходит {{player}}..."
   }
 }

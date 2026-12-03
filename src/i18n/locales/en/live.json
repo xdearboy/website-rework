@@ -15,6 +15,9 @@
   "cursorsOff": "cursors: off",
   "rateLimited": "wait {{seconds}}s before sending another message",
   "sendFailed": "failed to send message",
+  "gamesButton": "games",
+  "snowballButton": "snowballs",
+  "snowballActiveHint": "click anywhere on the page to throw a snowball!",
   "rps": {
     "button": "rps",
     "title": "rock-paper-scissors",
@@ -32,5 +35,13 @@
     "rock": "rock",
     "paper": "paper",
     "scissors": "scissors"
+  },
+  "ttt": {
+    "button": "x/o",
+    "title": "tic-tac-toe",
+    "challengeAll": "challenge online",
+    "incoming": "{{player}} wants to play tic-tac-toe!",
+    "yourTurn": "your turn ({{mark}})",
+    "theirTurn": "{{player}}'s turn..."
   }
 }

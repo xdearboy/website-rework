@@ -56,13 +56,29 @@ export interface LiveDuelEvent {
   nonce?: string;
 }
 
+export interface LiveSnowball extends LiveCursor {
+  ballId: string;
+}
+
+export type LiveTttAction = 'challenge' | 'accept' | 'move' | 'cancel';
+
+export interface LiveTttEvent {
+  gameId: string;
+  action: LiveTttAction;
+  senderId: string;
+  senderLabel: string;
+  index?: number;
+}
+
 export type LiveNotifyEvent =
   | { type: 'presence' }
   | { type: 'message'; message: LiveChatMessage }
   | { type: 'delete'; id: number }
   | { type: 'cursor'; cursor: LiveCursor }
   | { type: 'click'; click: LiveClick }
-  | { type: 'duel'; duel: LiveDuelEvent };
+  | { type: 'snowball'; snowball: LiveSnowball }
+  | { type: 'duel'; duel: LiveDuelEvent }
+  | { type: 'ttt'; ttt: LiveTttEvent };
 
 const MESSAGE_FIELDS = {
   id: liveMessages.id,
