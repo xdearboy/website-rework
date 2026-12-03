@@ -212,4 +212,83 @@ describe('gnome routes', () => {
     expect(systemContent).toContain('sites 1/1 up');
     expect(systemContent).toContain('Crystal Castles — Suffocation');
   });
+
+  it('omits empty site counts when prometheus returns nodes only', async () => {
+    const fetchMock = vi.fn(
+      async (_url: unknown, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: 'одна нода отдыхает' } }],
+          }),
+          { headers: { 'content-type': 'application/json' } }
+        )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const app = new Elysia().use(
+      createGnomeRoutes({
+        getConfigs: () => [
+          {
+            apiUrl: 'https://api.groq.com/openai/v1/chat/completions',
+            apiKey: 'gsk_test',
+            model: 'qwen/qwen3.8-27b',
+          },
+        ],
+        now: () => Date.now(),
+        getLiveStatus: async () => ({
+          available: true,
+          sites: [],
+          nodes: [
+            {
+              name: 'node-01',
+              url: null,
+              up: true,
+              latencyMs: 12,
+              uptime: 1,
+              statusCode: null,
+              certExpiryDays: null,
+              phases: null,
+              stale: false,
+              locationKey: 'frankfurt',
+              hoster: 'Datagio',
+            },
+            {
+              name: 'node-02',
+              url: null,
+              up: false,
+              latencyMs: null,
+              uptime: 0.9,
+              statusCode: null,
+              certExpiryDays: null,
+              phases: null,
+              stale: false,
+              locationKey: 'warsaw',
+              hoster: 'Intezio',
+            },
+          ],
+          windowDays: 30,
+          checkedAt: new Date().toISOString(),
+        }),
+      })
+    );
+
+    const res = await app.handle(
+      new Request('https://d3vo.ru/api/gnome/chat', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          message: 'что с нодами?',
+          lang: 'ru',
+          page: '/',
+        }),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    const reqInit = fetchMock.mock.calls[0]?.[1] as { body?: string } | undefined;
+    const body = JSON.parse(reqInit?.body ?? '{}') as { messages?: Array<{ content: string }> };
+    const systemContent = body.messages?.[0]?.content ?? '';
+    expect(systemContent).not.toContain('sites 0/0');
+    expect(systemContent).toContain('nodes 1/2 up (down: node-02)');
+  });
 });

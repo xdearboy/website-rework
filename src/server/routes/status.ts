@@ -18,6 +18,7 @@ const STALE_AFTER_SECONDS = 180;
 
 // admin panels are probed too, but they have no business on a public page
 const HIDDEN_HOSTS = /(^|\.)kube\.d3vo\.ru$/;
+const SITE_PROBE_KINDS = new Set(['site', 'edge']);
 
 // node hostnames name the machines themselves, so only city and hoster leave the
 // cluster; keys are the `node` label blackbox attaches to the icmp probes
@@ -164,7 +165,7 @@ function build(
           .sort((a, b) =>
             (a.metric.node ?? a.metric.instance).localeCompare(b.metric.node ?? b.metric.instance)
           )
-      : samples.filter((sample) => sample.metric.probe_kind === kind);
+      : samples.filter((sample) => SITE_PROBE_KINDS.has(sample.metric.probe_kind ?? ''));
 
   return ordered
     .map((sample, position) => {

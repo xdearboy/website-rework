@@ -199,14 +199,21 @@ async function buildLiveFacts(
 
   const parts: string[] = [];
   if (statusResult?.available) {
-    const upSites = statusResult.sites.filter((site) => site.up).length;
-    const upNodes = statusResult.nodes.filter((node) => node.up).length;
+    const summaryParts: string[] = [];
+    if (statusResult.sites.length > 0) {
+      const upSites = statusResult.sites.filter((site) => site.up).length;
+      summaryParts.push(`sites ${upSites}/${statusResult.sites.length} up`);
+    }
+    if (statusResult.nodes.length > 0) {
+      const upNodes = statusResult.nodes.filter((node) => node.up).length;
+      summaryParts.push(`nodes ${upNodes}/${statusResult.nodes.length} up`);
+    }
     const downTargets = [...statusResult.sites, ...statusResult.nodes]
       .filter((target) => !target.up)
       .map((target) => target.name)
       .slice(0, 3);
     parts.push(
-      `Live k3s status: sites ${upSites}/${statusResult.sites.length} up, nodes ${upNodes}/${statusResult.nodes.length} up${
+      `Live k3s status: ${summaryParts.length > 0 ? summaryParts.join(', ') : 'monitoring idle'}${
         downTargets.length > 0 ? ` (down: ${downTargets.join(', ')})` : ' (all green)'
       }.`
     );
