@@ -99,6 +99,8 @@ spec:
                 secretKeyRef:
                   name: postgres-credentials
                   key: url
+            - name: SITE_URL
+              value: https://d3vo.ru
             - name: OWNER_GITHUB_ID
               value: "105206420"
             - name: GITHUB_CLIENT_ID
