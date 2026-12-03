@@ -195,6 +195,7 @@ function createMemoryFallbackStore(): Pick<
 
 export function createLiveRoutes(deps: LiveRouteDeps) {
   const sockets = new Map<string, ClientConnection>();
+  // Elysia creates a new wrapper for each event. The underlying socket is stable.
   const socketToConnId = new WeakMap<object, string>();
   let presenceTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -322,7 +323,7 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
           logError('live-ws-open-failed', err);
         }
 
-        socketToConnId.set(ws, connectionId);
+        socketToConnId.set(ws.raw, connectionId);
         sockets.set(connectionId, {
           connectionId,
           clientId,
@@ -350,7 +351,7 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
         }
       },
       async message(ws, raw) {
-        const connectionId = socketToConnId.get(ws);
+        const connectionId = socketToConnId.get(ws.raw);
         const client = connectionId ? sockets.get(connectionId) : undefined;
         if (!client) return;
 
@@ -426,8 +427,9 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
         }
       },
       async close(ws) {
-        const connectionId = socketToConnId.get(ws);
+        const connectionId = socketToConnId.get(ws.raw);
         if (!connectionId) return;
+        socketToConnId.delete(ws.raw);
         sockets.delete(connectionId);
         try {
           await deps.removePresence(connectionId);
