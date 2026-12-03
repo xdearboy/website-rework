@@ -1,9 +1,14 @@
 import { type SupportedLanguage, getCurrentLang } from '@/i18n';
 import { usePrefersReducedMotion } from '@/shared/hooks/usePrefersReducedMotion';
+import {
+  OWNER_BIRTHDAY,
+  getBirthdayCountdown,
+  getNewYearCountdown,
+} from '@/shared/lib/winterCountdown';
 import { useWinterTheme } from '@/shared/lib/winterTheme';
 import ModalPortal from '@/shared/ui/ModalPortal';
 import SnowBurst from '@/shared/ui/SnowBurst';
-import { Send, Sparkles, X } from 'lucide-react';
+import { Heart, Send, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router-dom';
@@ -11,8 +16,23 @@ import { type GnomeReply, type GnomeTopic, buildTopicReply, replyFromGnome } fro
 import PixelGnome, { type GnomePose, PixelLadder } from './PixelGnome';
 
 const HIDDEN_STORAGE_KEY = 'winter-gnome-hidden';
+const HOLIDAY_CELEBRATED_KEY = 'winter-holiday-celebrated';
 const GNOME_SIZE = 38;
 const BASE_PADDING = 16;
+const KONAMI_CODES = [
+  'ArrowUp',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowLeft',
+  'ArrowRight',
+  'KeyB',
+  'KeyA',
+] as const;
+const PERCH_SELECTOR =
+  '#smooth-content h1, #smooth-content h2, #smooth-content h3, #smooth-content h4, #smooth-content p, #smooth-content li, #smooth-content blockquote, #smooth-content pre, #smooth-content hr, #smooth-content section, #smooth-content footer, #smooth-content .rounded-lg, #smooth-content .rounded-xl';
 
 interface DialogueEntry {
   id: number;
@@ -55,11 +75,7 @@ function findComponentPerch(): ComponentPerch | null {
 
   const vw = window.innerWidth;
   const vh = window.innerHeight;
-  const candidates = Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '#smooth-content h1, #smooth-content h2, #smooth-content h3, #smooth-content h4, #smooth-content p, #smooth-content li, #smooth-content blockquote, #smooth-content pre, #smooth-content hr, #smooth-content section, #smooth-content footer, #smooth-content .rounded-lg, #smooth-content .rounded-xl'
-    )
-  );
+  const candidates = Array.from(document.querySelectorAll<HTMLElement>(PERCH_SELECTOR));
 
   const perches: ComponentPerch[] = [];
   for (const el of candidates) {
@@ -85,6 +101,38 @@ function findComponentPerch(): ComponentPerch | null {
   return perches[Math.floor(Math.random() * perches.length)];
 }
 
+function findNearestPerchAt(dropX: number, dropY: number): ComponentPerch | null {
+  if (typeof document === 'undefined') return null;
+
+  const footY = dropY + GNOME_SIZE - 4;
+  const candidates = Array.from(document.querySelectorAll<HTMLElement>(PERCH_SELECTOR));
+  let best: { perch: ComponentPerch; distance: number } | null = null;
+
+  for (const el of candidates) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 64 || rect.height < 2) continue;
+    if (dropX + GNOME_SIZE < rect.left || dropX > rect.right) continue;
+    const dist = Math.abs(rect.top - footY);
+    if (dist > 44) continue;
+    if (!best || dist < best.distance) {
+      best = {
+        distance: dist,
+        perch: {
+          element: el,
+          offsetX: Math.max(
+            8,
+            Math.min(Math.round(rect.width - GNOME_SIZE - 8), Math.round(dropX - rect.left))
+          ),
+          x: dropX,
+          y: Math.round(rect.top - GNOME_SIZE + 4),
+        },
+      };
+    }
+  }
+
+  return best?.perch ?? null;
+}
+
 function pickRestPose(perched: boolean): GnomePose {
   const roll = Math.random();
   if (roll < 0.2) return 'dance';
@@ -103,6 +151,7 @@ export default function WinterGnome() {
   const [hidden, setHidden] = useState<boolean>(readHiddenFlag);
   const [open, setOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [pose, setPose] = useState<GnomePose>('idle');
   const [frame, setFrame] = useState<0 | 1>(0);
   const [facing, setFacing] = useState<'left' | 'right'>('right');
@@ -112,6 +161,7 @@ export default function WinterGnome() {
   const [storyIndex, setStoryIndex] = useState(0);
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
   const [burstKey, setBurstKey] = useState(0);
   const [burstOrigin, setBurstOrigin] = useState<{ x: number; y: number } | null>(null);
   const [history, setHistory] = useState<DialogueEntry[]>(() => [
@@ -125,6 +175,11 @@ export default function WinterGnome() {
   const poseRef = useRef(pose);
   poseRef.current = pose;
   const perchRef = useRef<{ element: HTMLElement; offsetX: number } | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reactionCooldownRef = useRef(0);
+  const justDraggedRef = useRef(false);
+  const openRef = useRef(open);
+  openRef.current = open;
 
   useEffect(() => {
     setHistory((prev) =>
@@ -157,7 +212,8 @@ export default function WinterGnome() {
         activePose === 'wave' ||
         activePose === 'coffee' ||
         activePose === 'sleep' ||
-        activePose === 'dance';
+        activePose === 'dance' ||
+        activePose === 'love';
       if (perch && stationary) {
         const rect = perch.element.getBoundingClientRect();
         const floorY = window.innerHeight - GNOME_SIZE - BASE_PADDING;
@@ -215,7 +271,8 @@ export default function WinterGnome() {
       };
     }
 
-    const intervalMs = pose === 'coffee' || pose === 'sleep' ? 520 : pose === 'dance' ? 180 : 210;
+    const intervalMs =
+      pose === 'coffee' || pose === 'sleep' ? 520 : pose === 'dance' || pose === 'love' ? 180 : 210;
     const animTimer = setInterval(() => {
       setFrame((prev) => (prev === 0 ? 1 : 0));
     }, intervalMs);
@@ -224,7 +281,7 @@ export default function WinterGnome() {
   }, [pose]);
 
   useEffect(() => {
-    if (!winterMode || hidden || open || hovered || prefersReducedMotion) {
+    if (!winterMode || hidden || open || hovered || dragging || prefersReducedMotion) {
       setLadder(null);
       setPose((prev) => (prev === 'walk' || prev === 'climb' ? 'sit' : prev));
       return;
@@ -357,7 +414,103 @@ export default function WinterGnome() {
       clearInterval(patrolTimer);
       clearPendingTimers();
     };
-  }, [winterMode, hidden, open, hovered, prefersReducedMotion]);
+  }, [winterMode, hidden, open, hovered, dragging, prefersReducedMotion]);
+
+  useEffect(() => {
+    if (!winterMode || hidden) return;
+
+    const showMicroToast = (message: string, durationMs = 2800) => {
+      setToast(message);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setToast(null), durationMs);
+    };
+
+    const celebrateSnowstorm = (message: string) => {
+      window.dispatchEvent(new CustomEvent('site:snowstorm'));
+      const rect = gnomeButtonRef.current?.getBoundingClientRect();
+      if (rect) {
+        setBurstOrigin({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+      }
+      setBurstKey((prev) => prev + 1);
+      setPose('dance');
+      setTimeout(() => setPose(perchRef.current ? 'sit' : 'idle'), 3600);
+      showMicroToast(message, 3400);
+    };
+
+    const handleLiveEvent = (event: Event) => {
+      const custom = event as CustomEvent<{ kind?: 'join' | 'chat' }>;
+      if (openRef.current) return;
+      const now = Date.now();
+      if (now - reactionCooldownRef.current < 8000) return;
+      reactionCooldownRef.current = now;
+      setPose('wave');
+      setTimeout(() => setPose(perchRef.current ? 'sit' : 'idle'), 1800);
+      showMicroToast(custom.detail?.kind === 'chat' ? t('reactions.chat') : t('reactions.joined'));
+    };
+
+    const handleWishlistReserved = () => {
+      setPose('dance');
+      setTimeout(() => setPose(perchRef.current ? 'sit' : 'idle'), 2800);
+      showMicroToast(t('reactions.reserved'), 3200);
+    };
+
+    let konamiIdx = 0;
+    let typedWord = '';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (event.code === KONAMI_CODES[konamiIdx]) {
+        konamiIdx += 1;
+        if (konamiIdx === KONAMI_CODES.length) {
+          konamiIdx = 0;
+          celebrateSnowstorm(t('reactions.easterEgg'));
+          return;
+        }
+      } else {
+        konamiIdx = event.code === KONAMI_CODES[0] ? 1 : 0;
+      }
+
+      if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        typedWord = (typedWord + event.key.toLowerCase()).slice(-7);
+        if (typedWord === 'cluster') {
+          typedWord = '';
+          celebrateSnowstorm(t('reactions.easterEgg'));
+        }
+      }
+    };
+
+    window.addEventListener('site:live-event', handleLiveEvent);
+    window.addEventListener('site:wishlist-reserved', handleWishlistReserved);
+    window.addEventListener('keydown', handleKeyDown);
+
+    let holidayTimer: ReturnType<typeof setTimeout> | null = null;
+    const ny = getNewYearCountdown();
+    const bday = OWNER_BIRTHDAY ? getBirthdayCountdown(OWNER_BIRTHDAY) : null;
+    if (ny.isHolidayWeek || bday?.isToday) {
+      try {
+        if (window.sessionStorage.getItem(HOLIDAY_CELEBRATED_KEY) !== '1') {
+          window.sessionStorage.setItem(HOLIDAY_CELEBRATED_KEY, '1');
+          holidayTimer = setTimeout(() => celebrateSnowstorm(t('reactions.holiday')), 1200);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+
+    return () => {
+      window.removeEventListener('site:live-event', handleLiveEvent);
+      window.removeEventListener('site:wishlist-reserved', handleWishlistReserved);
+      window.removeEventListener('keydown', handleKeyDown);
+      if (holidayTimer) clearTimeout(holidayTimer);
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, [winterMode, hidden, t]);
 
   if (!winterMode) return null;
 
@@ -386,12 +539,79 @@ export default function WinterGnome() {
   };
 
   const triggerReplyEffects = (reply: GnomeReply) => {
+    if (reply.triggerSnowstorm) {
+      window.dispatchEvent(new CustomEvent('site:snowstorm'));
+    }
     if (reply.triggerBurst) {
       triggerGnomeBurst();
-    } else if (reply.triggerDance) {
+    }
+    if (reply.triggerDance || reply.triggerSnowstorm) {
       setPose('dance');
       setTimeout(() => setPose(perchRef.current ? 'sit' : 'idle'), 3600);
     }
+  };
+
+  const triggerPetReaction = () => {
+    setPose('love');
+    setToast(t('reactions.petted'));
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2400);
+    setTimeout(() => setPose(perchRef.current ? 'sit' : 'idle'), 2200);
+  };
+
+  const handleGnomePointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || open) return;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const origin = coordsRef.current;
+    let moved = false;
+
+    const handleMove = (moveEvent: PointerEvent) => {
+      const deltaX = moveEvent.clientX - startX;
+      const deltaY = moveEvent.clientY - startY;
+      if (!moved && Math.hypot(deltaX, deltaY) < 6) return;
+      if (!moved) {
+        moved = true;
+        justDraggedRef.current = true;
+        perchRef.current = null;
+        setDragging(true);
+        setLadder(null);
+      }
+
+      const maxX = Math.max(BASE_PADDING, window.innerWidth - GNOME_SIZE - BASE_PADDING);
+      const maxY = Math.max(BASE_PADDING, window.innerHeight - GNOME_SIZE - BASE_PADDING);
+      const nextX = Math.max(BASE_PADDING, Math.min(maxX, Math.round(origin.x + deltaX)));
+      const nextY = Math.max(BASE_PADDING, Math.min(maxY, Math.round(origin.y + deltaY)));
+      setMoveDurationMs(0);
+      setFacing(deltaX < 0 ? 'left' : 'right');
+      setCoords({ x: nextX, y: nextY });
+    };
+
+    const handleUp = () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+      if (!moved) return;
+
+      setDragging(false);
+      const current = coordsRef.current;
+      const snappedPerch = findNearestPerchAt(current.x, current.y);
+      if (snappedPerch) {
+        perchRef.current = { element: snappedPerch.element, offsetX: snappedPerch.offsetX };
+        setMoveDurationMs(120);
+        setCoords({ x: snappedPerch.x, y: snappedPerch.y });
+        setPose('sit');
+      } else {
+        setPose('sit');
+      }
+      setTimeout(() => {
+        justDraggedRef.current = false;
+      }, 60);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
   };
 
   const appendReply = (userLine: string, reply: GnomeReply) => {
@@ -448,14 +668,17 @@ export default function WinterGnome() {
         const data = (await res.json()) as {
           mode?: string;
           reply?: string | null;
-          action?: 'dance' | 'fireworks' | null;
+          action?: 'dance' | 'fireworks' | 'snowstorm' | null;
         };
         if (data.mode === 'llm' && typeof data.reply === 'string' && data.reply.trim()) {
           finalReply = {
             text: data.reply.trim(),
             actionRoute: localReply.actionRoute,
-            triggerBurst: localReply.triggerBurst || data.action === 'fireworks',
-            triggerDance: localReply.triggerDance || data.action === 'dance',
+            triggerBurst:
+              localReply.triggerBurst || data.action === 'fireworks' || data.action === 'snowstorm',
+            triggerDance:
+              localReply.triggerDance || data.action === 'dance' || data.action === 'snowstorm',
+            triggerSnowstorm: localReply.triggerSnowstorm || data.action === 'snowstorm',
           };
         }
       }
@@ -530,14 +753,25 @@ export default function WinterGnome() {
                   {t('role')}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label={t('closeAria')}
-                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={triggerPetReaction}
+                  aria-label={t('reactions.petted')}
+                  title={t('reactions.petted')}
+                  className="rounded p-1 text-pink-400/80 transition-colors hover:bg-muted hover:text-pink-400"
+                >
+                  <Heart className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label={t('closeAria')}
+                  className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
             </div>
 
             <div className="mb-2.5 max-h-40 space-y-2 overflow-y-auto pr-1">
@@ -604,21 +838,35 @@ export default function WinterGnome() {
           </div>
         )}
 
+        {!open && toast && (
+          <div
+            className={`pointer-events-none absolute whitespace-nowrap rounded-lg border border-primary/40 bg-card/95 px-2.5 py-1 text-[11px] text-foreground shadow-lg backdrop-blur-md ${
+              openBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
+            } ${alignRight ? 'right-0' : 'left-0'}`}
+          >
+            {toast}
+          </div>
+        )}
+
         <div className="group pointer-events-auto relative inline-flex items-start">
           <button
             ref={gnomeButtonRef}
             type="button"
+            onPointerDown={handleGnomePointerDown}
             onMouseEnter={() => setHovered(true)}
             onMouseLeave={() => setHovered(false)}
+            onDoubleClick={triggerPetReaction}
             onClick={() => {
+              if (justDraggedRef.current) return;
               setOpen((prev) => !prev);
               setPose('wave');
-              setTimeout(() => setPose('idle'), 700);
+              setTimeout(() => setPose(perchRef.current ? 'sit' : 'idle'), 700);
             }}
             aria-expanded={open}
             aria-label={t('openAria')}
             title={t('openAria')}
-            className="cursor-pointer rounded p-0.5 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            style={{ touchAction: open ? 'auto' : 'none' }}
+            className="cursor-grab rounded p-0.5 transition-transform hover:scale-110 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             <PixelGnome
               className="h-10 w-9"

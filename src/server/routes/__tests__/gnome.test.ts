@@ -44,6 +44,10 @@ describe('gnome routes', () => {
       reply: 'бабах!',
       action: 'fireworks',
     });
+    expect(parseGnomeLlmReply('метель! [snowstorm]')).toEqual({
+      reply: 'метель!',
+      action: 'snowstorm',
+    });
   });
 
   it('returns local fallback mode when LLM is not configured', async () => {

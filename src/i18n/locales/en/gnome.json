@@ -19,5 +19,13 @@
     "/guestbook": "open guestbook →"
   },
   "inputPlaceholder": "ask the gnome something...",
-  "sendAria": "Send message to gnome"
+  "sendAria": "Send message to gnome",
+  "reactions": {
+    "petted": "hehe, that tickles!",
+    "joined": "hey, someone just joined online!",
+    "chat": "fresh message in live chat!",
+    "reserved": "whoa, someone reserved a gift!",
+    "holiday": "happy holidays! winter fireworks for you!",
+    "easterEgg": "secret snowstorm unlocked!"
+  }
 }

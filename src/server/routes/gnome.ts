@@ -12,7 +12,7 @@ const LLM_TIMEOUT_MS = 8000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 10;
 
-export type GnomeAction = 'dance' | 'fireworks';
+export type GnomeAction = 'dance' | 'fireworks' | 'snowstorm';
 
 export interface GnomeLlmConfig {
   apiUrl: string;
@@ -78,14 +78,16 @@ export function parseGnomeLlmReply(rawContent: string): {
   action: GnomeAction | null;
 } {
   let action: GnomeAction | null = null;
-  if (/\[fireworks\]/i.test(rawContent)) {
+  if (/\[snowstorm\]/i.test(rawContent)) {
+    action = 'snowstorm';
+  } else if (/\[fireworks\]/i.test(rawContent)) {
     action = 'fireworks';
   } else if (/\[dance\]/i.test(rawContent)) {
     action = 'dance';
   }
 
   const reply = rawContent
-    .replace(/\[(dance|fireworks)\]/gi, '')
+    .replace(/\[(dance|fireworks|snowstorm)\]/gi, '')
     .replace(/\s{2,}/g, ' ')
     .trim();
 
@@ -142,7 +144,7 @@ function buildSystemPrompt(lang: 'ru' | 'en', page: string, currentTime: Date): 
     buildPageContext(page),
     'Other routes: /, /blog, /wishlist, /gallery, /guestbook, /status, /uses, /donate, /wpw.',
     `Calendar (mention ONLY if asked): ${newYear.parts.days}d until New Year${birthday ? `, ${birthday.days}d until @xdearboy bday Dec 29` : ''}. Never invent facts.`,
-    'Action tags: append [dance] ONLY if asked to dance; append [fireworks] ONLY if asked for snow/fireworks.',
+    'Action tags: append [dance] ONLY if asked to dance; [fireworks] ONLY if asked for fireworks/confetti; [snowstorm] ONLY if asked for a snowstorm/blizzard.',
   ].join(' ');
 }
 

@@ -12,6 +12,7 @@ export interface GnomeReply {
   actionRoute?: '/wishlist' | '/blog' | '/guestbook';
   triggerBurst?: boolean;
   triggerDance?: boolean;
+  triggerSnowstorm?: boolean;
 }
 
 const DEVOPS_STORIES_RU = [
@@ -129,6 +130,17 @@ export function replyFromGnome(
 
   if (/танц|пляш|диско|туси|музык|dance|party|vibe/.test(normalized)) {
     return buildTopicReply('dance', lang, storyIndex, now);
+  }
+
+  if (/^\/?(snowstorm|party)\b|метел|бур[яю]|вьюг|снегопад/.test(normalized)) {
+    return {
+      text: isEn
+        ? 'activating winter overdrive! hold onto your hats!'
+        : 'включаю зимний овердрайв! держитесь за шапки!',
+      triggerBurst: true,
+      triggerDance: true,
+      triggerSnowstorm: true,
+    };
   }
 
   if (/салют|фейерверк|снег|firework|snow|boom|confetti/.test(normalized)) {

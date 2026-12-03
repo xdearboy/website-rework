@@ -7,7 +7,8 @@ export type GnomePose =
   | 'wave'
   | 'dance'
   | 'coffee'
-  | 'sleep';
+  | 'sleep'
+  | 'love';
 
 interface PixelGnomeProps {
   className?: string;
@@ -64,12 +65,13 @@ export default function PixelGnome({
   facing = 'right',
 }: PixelGnomeProps) {
   const isDancing = pose === 'dance';
+  const isLoving = pose === 'love';
   const bobY =
     pose === 'walk' && frame === 1
       ? -1
       : pose === 'build' && frame === 1
         ? -1
-        : isDancing
+        : isDancing || isLoving
           ? frame === 0
             ? -2
             : 0
@@ -90,7 +92,17 @@ export default function PixelGnome({
       }}
       aria-hidden="true"
     >
-      {/* ambient pixel FX for dance / sleep / cocoa */}
+      {/* ambient pixel FX for dance / love / sleep / cocoa */}
+      {pose === 'love' && (
+        <>
+          <rect x="11" y={frame === 0 ? 1 : 0} width="1" height="1" fill="#f38ba8" />
+          <rect x="13" y={frame === 0 ? 1 : 0} width="1" height="1" fill="#f38ba8" />
+          <rect x="11" y={frame === 0 ? 2 : 1} width="3" height="1" fill="#f38ba8" />
+          <rect x="12" y={frame === 0 ? 3 : 2} width="1" height="1" fill="#f38ba8" />
+          <rect x="5" y="8" width="1" height="1" fill="#f38ba8" opacity="0.85" />
+          <rect x="10" y="8" width="1" height="1" fill="#f38ba8" opacity="0.85" />
+        </>
+      )}
       {pose === 'dance' && (
         <>
           <rect x="1" y={frame === 0 ? 1 : 2} width="2" height="2" fill="#cba6f7" />
@@ -203,7 +215,7 @@ export default function PixelGnome({
           <rect x="10" y="16" width="3" height="2" fill="#fab387" />
         </>
       )}
-      {(pose === 'idle' || pose === 'wave' || pose === 'build') && (
+      {(pose === 'idle' || pose === 'wave' || pose === 'build' || pose === 'love') && (
         <>
           <rect x="4" y="15" width="3" height="2" fill="#fab387" />
           <rect x="9" y="15" width="3" height="2" fill="#fab387" />

@@ -21,6 +21,7 @@ describe('winter gnome dialogue', () => {
     expect(replyFromGnome('привет гном', 'ru').text.length).toBeGreaterThan(0);
     expect(replyFromGnome('потанцуй пожалуйста', 'ru').triggerDance).toBe(true);
     expect(replyFromGnome('запусти салют пожалуйста', 'ru').triggerBurst).toBe(true);
+    expect(replyFromGnome('/snowstorm', 'en').triggerSnowstorm).toBe(true);
     expect(replyFromGnome('what is in your wishlist', 'en').actionRoute).toBe('/wishlist');
     expect(replyFromGnome('tell me a k3s devops story', 'en').text.length).toBeGreaterThan(0);
   });

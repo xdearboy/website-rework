@@ -40,7 +40,11 @@ export async function reserveWishlistItem(
   if (res.status === 429) throw new ReservationRateLimitError('rate limited');
   if (!res.ok) throw new Error(`Failed to reserve wishlist item: ${res.status}`);
 
-  return (await res.json()) as CreateReservationResult;
+  const created = (await res.json()) as CreateReservationResult;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('site:wishlist-reserved', { detail: { itemId } }));
+  }
+  return created;
 }
 
 export async function cancelWishlistReservation(

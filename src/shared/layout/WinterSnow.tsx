@@ -14,6 +14,8 @@ interface Flake {
 }
 
 const FLAKE_COUNT = 38;
+const STORM_FLAKE_COUNT = 84;
+const STORM_DURATION_MS = 8000;
 const FRAME_INTERVAL_MS = 1000 / 30;
 const FLAKE_COLORS = ['#cdd6f4', '#89dceb', '#b4befe'] as const;
 
@@ -45,7 +47,7 @@ export default function WinterSnow() {
     resize();
     window.addEventListener('resize', resize);
 
-    const flakes: Flake[] = Array.from({ length: FLAKE_COUNT }, (_, index) => ({
+    const flakes: Flake[] = Array.from({ length: STORM_FLAKE_COUNT }, (_, index) => ({
       x: Math.random() * width,
       y: Math.random() * height,
       size: index % 4 === 0 ? 3 : 2,
@@ -58,6 +60,12 @@ export default function WinterSnow() {
 
     let rafId = 0;
     let lastTime = performance.now();
+    let stormUntil = 0;
+
+    const handleSnowstorm = () => {
+      stormUntil = performance.now() + STORM_DURATION_MS;
+    };
+    window.addEventListener('site:snowstorm', handleSnowstorm);
 
     const tick = (now: number) => {
       rafId = window.requestAnimationFrame(tick);
@@ -71,12 +79,18 @@ export default function WinterSnow() {
       lastTime = now;
 
       const dt = Math.min(elapsed / 1000, 0.1);
+      const isStorm = now < stormUntil;
+      const activeCount = isStorm ? STORM_FLAKE_COUNT : FLAKE_COUNT;
+      const speedScale = isStorm ? 2.3 : 1;
+      const windX = isStorm ? 36 : 0;
+
       ctx.clearRect(0, 0, width, height);
 
-      for (const flake of flakes) {
-        flake.y += flake.speedY * dt;
-        flake.phase += dt * 1.1;
-        flake.x += Math.sin(flake.phase) * flake.driftX * dt;
+      for (let i = 0; i < activeCount; i++) {
+        const flake = flakes[i];
+        flake.y += flake.speedY * speedScale * dt;
+        flake.phase += dt * (isStorm ? 2 : 1.1);
+        flake.x += (Math.sin(flake.phase) * flake.driftX + windX) * dt;
 
         if (flake.y > height + 4) {
           flake.y = -4;
@@ -85,7 +99,7 @@ export default function WinterSnow() {
         if (flake.x > width + 4) flake.x = -4;
         if (flake.x < -4) flake.x = width + 4;
 
-        ctx.globalAlpha = flake.opacity;
+        ctx.globalAlpha = isStorm ? Math.min(0.85, flake.opacity + 0.2) : flake.opacity;
         ctx.fillStyle = flake.color;
         ctx.fillRect(Math.round(flake.x), Math.round(flake.y), flake.size, flake.size);
       }
@@ -96,6 +110,7 @@ export default function WinterSnow() {
     return () => {
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('site:snowstorm', handleSnowstorm);
     };
   }, [prefersReducedMotion]);
 
