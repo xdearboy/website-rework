@@ -184,4 +184,112 @@ test.describe('site smoke & wishlist E2E', () => {
     await page.goto('/this-page-does-not-exist');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
+
+  test('LiveDock plays mini-games against Cluster, updates session score, and throws snowballs', async ({
+    page,
+  }) => {
+    await page.routeWebSocket('**/api/live*', (ws) => {
+      ws.onMessage(() => {});
+    });
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ user: null, isOwner: false, ownerGithubId: 105206420 }),
+      });
+    });
+
+    await page.route('**/api/live/state', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          presence: { totalOnline: 1, guestsCount: 1, users: [] },
+          messages: [],
+        }),
+      });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: /открыть онлайн-чат/i }).click();
+
+    await page.getByRole('button', { name: 'игры', exact: true }).click();
+    await page.getByRole('button', { name: /против Кластера/i }).click();
+    await page.getByRole('button', { name: /камень/i }).click();
+
+    const scoreBadge = page.getByTestId('live-game-score');
+    await expect(scoreBadge).toBeVisible();
+    await expect(scoreBadge).toContainText(/1/);
+
+    await page.getByRole('button', { name: 'х/о', exact: true }).click();
+    await page.getByRole('button', { name: /против Кластера/i }).click();
+    const dock = page.locator('[data-live-dock]');
+    const firstEmptyCell = dock.locator('div.grid.grid-cols-3 button').first();
+    await firstEmptyCell.click();
+    await expect(firstEmptyCell).toHaveText('X');
+
+    await page.getByRole('button', { name: 'снежки' }).click();
+    await expect(page.getByText(/кликни в любое место страницы/i)).toBeVisible();
+    await page.mouse.click(120, 120);
+    await expect(page.locator('.snowball-splat')).toHaveCount(1);
+  });
+
+  test('Cluster gnome queries backend chat endpoint with page context and renders reply', async ({
+    page,
+  }) => {
+    await page.route('**/api/auth/me', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ user: null, isOwner: false, ownerGithubId: 105206420 }),
+      });
+    });
+
+    await page.route('**/api/live/state', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          presence: { totalOnline: 1, guestsCount: 1, users: [] },
+          messages: [],
+        }),
+      });
+    });
+
+    let capturedRequest: { message?: string; page?: string; lang?: string } | null = null;
+    await page.route('**/api/gnome/chat', async (route) => {
+      capturedRequest = route.request().postDataJSON() as {
+        message?: string;
+        page?: string;
+        lang?: string;
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          mode: 'llm',
+          reply: 'сайты 8/8 живы, в ушах Crystal Castles!',
+          action: 'dance',
+        }),
+      });
+    });
+
+    await page.goto('/');
+
+    const winterBtn = page.getByRole('button', { name: /новогодний режим/i });
+    if ((await winterBtn.getAttribute('aria-pressed')) !== 'true') {
+      await winterBtn.click();
+    }
+
+    await page.getByRole('button', { name: /поговорить с гномом/i }).click();
+    await page.getByPlaceholder(/спроси гнома/i).fill('как серваки и какая музыка играет?');
+    await page.getByRole('button', { name: /отправить сообщение гному/i }).click();
+
+    await expect(page.getByText('сайты 8/8 живы, в ушах Crystal Castles!')).toBeVisible();
+    expect(capturedRequest).toMatchObject({
+      message: 'как серваки и какая музыка играет?',
+      page: '/',
+      lang: 'ru',
+    });
+  });
 });
