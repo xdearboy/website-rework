@@ -22,11 +22,5 @@
   "commitInfo": {
     "prefix": "commit",
     "suffix": "! updated: {{date}}"
-  },
-  "quote": {
-    "placeholder": {
-      "text": "Do it once — but do it right.",
-      "source": "TODO"
-    }
   }
 }

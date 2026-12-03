@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#22383d"/>
+      <stop offset="100%" stop-color="#14161e"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="212" rx="135" ry="12" fill="#000" opacity="0.45"/>
+  <rect x="54" y="112" width="292" height="76" rx="6" fill="#1a1f29" stroke="#4f5973" stroke-width="2"/>
+  <rect x="44" y="124" width="14" height="52" rx="2" fill="#d9b25f"/>
+  <rect x="44" y="136" width="14" height="6" fill="#161820"/>
+  <rect x="90" y="124" width="110" height="52" rx="4" fill="#252b3b" stroke="#606c8a"/>
+  <rect x="214" y="124" width="56" height="52" rx="4" fill="#141720" stroke="#4c556e"/>
+  <rect x="282" y="124" width="46" height="52" rx="4" fill="#141720" stroke="#4c556e"/>
+  <text x="106" y="148" fill="#89dceb" font-family="monospace" font-size="14" font-weight="bold">NVMe M.2</text>
+  <text x="106" y="166" fill="#cdd6f4" font-family="monospace" font-size="12">2 TB PCIe</text>
+  <circle cx="340" cy="150" r="6" fill="#14161e" stroke="#9399b2" stroke-width="2"/>
+</svg>

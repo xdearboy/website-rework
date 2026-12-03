@@ -9,7 +9,3 @@ function getYm(): YmFunction | undefined {
 export function trackPageView(url: string = location.href): void {
   getYm()?.(COUNTER_ID, 'hit', url);
 }
-
-export function reachGoal(target: string): void {
-  getYm()?.(COUNTER_ID, 'reachGoal', target);
-}

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#29354a"/>
+      <stop offset="100%" stop-color="#14151e"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="234" rx="95" ry="12" fill="#000" opacity="0.45"/>
+  <path d="M132 68h110l32 32v124a10 10 0 0 1-10 10H132a10 10 0 0 1-10-10V78a10 10 0 0 1 10-10z" fill="#212433" stroke="#6c7596" stroke-width="2.5"/>
+  <rect x="138" y="114" width="120" height="104" rx="6" fill="#161822" stroke="#3c425c"/>
+  <rect x="148" y="128" width="100" height="32" rx="4" fill="#89b4fa" opacity="0.22"/>
+  <text x="172" y="150" fill="#89b4fa" font-family="monospace" font-size="16" font-weight="bold">SDXC</text>
+  <text x="150" y="188" fill="#cdd6f4" font-family="monospace" font-size="13" font-weight="bold">128-256 GB</text>
+</svg>

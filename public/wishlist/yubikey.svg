@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#223b32"/>
+      <stop offset="100%" stop-color="#14161d"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="224" rx="118" ry="12" fill="#000" opacity="0.45"/>
+  <rect x="74" y="122" width="38" height="56" rx="6" fill="#9ea4b3" stroke="#585e72" stroke-width="2"/>
+  <rect x="110" y="108" width="206" height="84" rx="12" fill="#1d202b" stroke="#a6e3a1" stroke-width="2.5"/>
+  <circle cx="290" cy="150" r="14" fill="#14161f" stroke="#585e72" stroke-width="2"/>
+  <circle cx="196" cy="150" r="24" fill="#252938" stroke="#a6e3a1" stroke-width="2"/>
+  <circle cx="196" cy="150" r="10" fill="#a6e3a1"/>
+  <text x="124" y="126" fill="#a6e3a1" font-family="monospace" font-size="11" font-weight="bold">YUBIKEY 5C</text>
+</svg>

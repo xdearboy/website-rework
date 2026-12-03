@@ -1,3 +1,4 @@
+import { useIntroReveal } from '@/shared/hooks/useIntroReveal';
 import PageShell from '@/shared/layout/PageShell';
 import { getMotionMediaQueries } from '@/shared/lib/motion';
 import ModalPortal from '@/shared/ui/ModalPortal';
@@ -44,33 +45,7 @@ export default function DonatePage() {
     }
   }, [showNotification]);
 
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-
-      mm.add(getMotionMediaQueries(), (context) => {
-        const { reduceMotion } = context.conditions as { reduceMotion: boolean };
-
-        if (reduceMotion) {
-          gsap.set('[data-animate]', { opacity: 1, y: 0, clearProps: 'transform' });
-          return;
-        }
-
-        const introTargets = gsap.utils.toArray<HTMLElement>('[data-animate="intro"]');
-        gsap.set(introTargets, { opacity: 0, y: 24 });
-        gsap.to(introTargets, {
-          opacity: 1,
-          y: 0,
-          duration: 0.7,
-          ease: 'power3.out',
-          stagger: 0.12,
-        });
-      });
-
-      return () => mm.revert();
-    },
-    { scope: containerRef }
-  );
+  useIntroReveal(containerRef);
 
   useGSAP(
     () => {

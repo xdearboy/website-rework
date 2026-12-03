@@ -22,11 +22,5 @@
   "commitInfo": {
     "prefix": "коммит",
     "suffix": "! обновлено: {{date}}"
-  },
-  "quote": {
-    "placeholder": {
-      "text": "Сделай один раз — но сделай нормально.",
-      "source": "TODO"
-    }
   }
 }

@@ -8,9 +8,14 @@ import TimeWeatherWidget from '@/features/home/components/TimeWeatherWidget';
 import WakatimeStats from '@/features/home/components/WakatimeStats';
 import { contacts, explorePages, languages, technologies } from '@/features/home/data';
 import PageShell from '@/shared/layout/PageShell';
+import WinterCountdown from '@/shared/layout/WinterCountdown';
 import { getMotionMediaQueries } from '@/shared/lib/motion';
+import { useWinterTheme } from '@/shared/lib/winterTheme';
 import { FlagIcon } from '@/shared/ui/FlagIcon';
+import PixelSantaHat from '@/shared/ui/PixelSantaHat';
+import PixelTree from '@/shared/ui/PixelTree';
 import { Skeleton, SkeletonGroup } from '@/shared/ui/Skeleton';
+import SnowBurst from '@/shared/ui/SnowBurst';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
@@ -25,10 +30,13 @@ gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText, ScrambleTextPlugin);
 export default function HomePage() {
   const { t } = useTranslation('home');
   const containerRef = useRef<HTMLDivElement>(null);
+  const [winterMode] = useWinterTheme();
   const [projects, setProjects] = useState<GithubProject[]>([]);
   const [projectsLoading, setProjectsLoading] = useState(true);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [latestPost, setLatestPost] = useState<PostMeta | null>(null);
+  const [treeBurstKey, setTreeBurstKey] = useState(0);
+  const [treeBurstOrigin, setTreeBurstOrigin] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -298,16 +306,21 @@ export default function HomePage() {
     <PageShell>
       <div ref={containerRef}>
         <header data-animate="intro" className="mb-8 flex items-center gap-3 sm:gap-4">
-          <img
-            src="/avatar.jpg"
-            alt={t('header.avatarAlt')}
-            width={80}
-            height={80}
-            fetchPriority="high"
-            decoding="async"
-            loading="eager"
-            className="size-16 shrink-0 rounded-2xl border border-border object-cover sm:size-20"
-          />
+          <div className="relative shrink-0">
+            {winterMode && (
+              <PixelSantaHat className="pointer-events-none absolute -top-3 -left-2 z-10 h-6 w-8 -rotate-12 drop-shadow" />
+            )}
+            <img
+              src="/avatar.jpg"
+              alt={t('header.avatarAlt')}
+              width={80}
+              height={80}
+              fetchPriority="high"
+              decoding="async"
+              loading="eager"
+              className="size-16 rounded-2xl border border-border object-cover sm:size-20"
+            />
+          </div>
           <div className="min-w-0">
             <h1 className="text-lg font-bold text-foreground break-words sm:text-2xl">
               <span data-name-split className="inline-block">
@@ -321,6 +334,7 @@ export default function HomePage() {
               </span>
             </h1>
             <p className="mt-1 text-xs text-muted-foreground sm:text-sm">{t('header.subtitle')}</p>
+            {winterMode && <WinterCountdown />}
           </div>
         </header>
         <hr data-animate="intro" data-hr-draw className="mb-8 border-t-2 border-gray-600" />
@@ -336,11 +350,6 @@ export default function HomePage() {
             {t('about.languages.ua')}, <FlagIcon code="CN" /> {t('about.languages.cn')}.
           </p>
           <p>{t('about.networking')}</p>
-          <p>
-            <Link data-hover-pop to="/facts" className="inline-block">
-              {t('about.moreLink')}
-            </Link>
-          </p>
           <p className="text-center">
             {contacts.map((contact, index) => (
               <span key={contact.href}>
@@ -484,11 +493,29 @@ export default function HomePage() {
 
           <hr data-hr-draw className="prose-landing-hr" />
 
-          <div data-footer-widget>
+          <div data-footer-widget className="flex items-center justify-between gap-4">
             <CommitInfo />
+            {winterMode && (
+              <button
+                type="button"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  setTreeBurstOrigin({
+                    x: rect.left + rect.width / 2,
+                    y: rect.top + rect.height / 2,
+                  });
+                  setTreeBurstKey((prev) => prev + 1);
+                }}
+                aria-label="Happy New Year"
+                className="cursor-pointer rounded p-1 transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <PixelTree className="h-7 w-6 shrink-0 opacity-90" />
+              </button>
+            )}
           </div>
         </footer>
       </div>
+      {winterMode && <SnowBurst burstKey={treeBurstKey} origin={treeBurstOrigin} />}
     </PageShell>
   );
 }

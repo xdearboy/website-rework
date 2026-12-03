@@ -1,0 +1,90 @@
+{
+  "title": "wishlist",
+  "description": "birthday & new year wishlist tier list — from absolute must-haves in S down to meme picks in F.",
+  "boardTitle": "wishlist tier list",
+  "itemsCount_one": "{{count}} item",
+  "itemsCount_other": "{{count}} items",
+  "summary": {
+    "available": "{{count}} available",
+    "reserved": "{{count}} reserved",
+    "gifted": "{{count}} gifted"
+  },
+  "emptyNotice": "the list is currently being put together — birthday and new year gift ideas will appear here soon.",
+  "filters": {
+    "ariaLabel": "filter by occasion",
+    "all": "all",
+    "birthday": "birthday",
+    "new_year": "new year",
+    "onlyAvailable": "available only"
+  },
+  "occasions": {
+    "birthday": "birthday",
+    "new_year": "new year"
+  },
+  "occasionsShort": {
+    "birthday": "bday",
+    "new_year": "ny"
+  },
+  "card": {
+    "gifted": "gifted",
+    "reserved": "reserved",
+    "reservedByMe": "yours"
+  },
+  "auth": {
+    "loginButton": "sign in with github",
+    "loginLink": "or sign in with github →",
+    "logout": "sign out"
+  },
+  "reservation": {
+    "namePlaceholder": "your name (optional)",
+    "reserveButton": "reserve gift",
+    "reserving": "reserving...",
+    "cancelButton": "cancel",
+    "cancelling": "cancelling...",
+    "asGithub": "reserving as @{{login}}",
+    "statusYours": "you reserved this gift",
+    "statusGithub": "reserved by @{{login}}",
+    "statusNamed": "reserved by: {{name}}",
+    "statusAnonymous": "this gift is already reserved",
+    "hint": "stored in the database for everyone",
+    "alreadyReserved": "someone just reserved this gift",
+    "rateLimited": "too many reservations this hour, try again later",
+    "failed": "failed to reserve, please try again",
+    "cancelFailed": "failed to cancel reservation"
+  },
+  "modal": {
+    "close": "close",
+    "price": "approx. price",
+    "openLink": "open link"
+  },
+  "tiers": {
+    "S+": {
+      "short": "expensive",
+      "hint": "very expensive gifts"
+    },
+    "S": {
+      "short": "must-have",
+      "hint": "absolute top tier"
+    },
+    "A": {
+      "short": "really want",
+      "hint": "would love this"
+    },
+    "B": {
+      "short": "great",
+      "hint": "solid choice"
+    },
+    "C": {
+      "short": "nice",
+      "hint": "pleasant bonus"
+    },
+    "D": {
+      "short": "small",
+      "hint": "nice if it happens"
+    },
+    "F": {
+      "short": "meme",
+      "hint": "joke picks & memes"
+    }
+  }
+}

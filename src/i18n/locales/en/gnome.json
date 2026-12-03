@@ -1,0 +1,23 @@
+{
+  "name": "Cluster",
+  "role": "winter gnome",
+  "greeting": "hey! I am Cluster — keeping the garland lit and the pods healthy.",
+  "openAria": "Talk to winter gnome Cluster",
+  "closeAria": "Close gnome dialogue",
+  "hideAria": "Hide gnome",
+  "showAria": "Bring gnome back",
+  "topics": {
+    "countdown": "countdown to holidays?",
+    "wishlist": "what is in wishlist?",
+    "devops": "prod story",
+    "dance": "dance!",
+    "fireworks": "launch fireworks!"
+  },
+  "links": {
+    "/wishlist": "open wishlist →",
+    "/blog": "read blog →",
+    "/guestbook": "open guestbook →"
+  },
+  "inputPlaceholder": "ask the gnome something...",
+  "sendAria": "Send message to gnome"
+}

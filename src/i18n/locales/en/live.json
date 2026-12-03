@@ -1,0 +1,18 @@
+{
+  "title": "live chat",
+  "onlineCount": "{{count}} online",
+  "guestsSuffix": "+ {{count}} guest(s)",
+  "nobodySignedIn": "nobody signed in with github yet",
+  "emptyChat": "quiet here — say hi first!",
+  "signInPrompt": "sign in with github to join the live chat",
+  "signInButton": "sign in with github",
+  "inputPlaceholder": "say something...",
+  "sendAria": "Send chat message",
+  "deleteAria": "Delete chat message",
+  "openAria": "Open live chat",
+  "closeAria": "Minimize live chat",
+  "cursorsOn": "cursors: on",
+  "cursorsOff": "cursors: off",
+  "rateLimited": "wait {{seconds}}s before sending another message",
+  "sendFailed": "failed to send message"
+}

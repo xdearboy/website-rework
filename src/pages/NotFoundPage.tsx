@@ -1,5 +1,6 @@
 import PageShell from '@/shared/layout/PageShell';
 import { getMotionMediaQueries } from '@/shared/lib/motion';
+import { useWinterTheme } from '@/shared/lib/winterTheme';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import { ScrambleTextPlugin } from 'gsap/ScrambleTextPlugin';
@@ -12,6 +13,7 @@ gsap.registerPlugin(ScrambleTextPlugin);
 export default function NotFoundPage() {
   const { t } = useTranslation('notFound');
   const containerRef = useRef<HTMLDivElement>(null);
+  const [winterMode] = useWinterTheme();
 
   useGSAP(
     () => {
@@ -92,6 +94,11 @@ export default function NotFoundPage() {
         <p data-animate="intro" className="mt-4 text-sm text-muted-foreground">
           {t('description')}
         </p>
+        {winterMode && (
+          <p data-animate="intro" className="mt-1.5 text-xs text-sky-300/80">
+            {t('winterNote')}
+          </p>
+        )}
         <p data-animate="intro" className="prose-landing mt-8">
           <Link to="/">{t('goHome')}</Link>
           <span data-animate="cursor" className="ml-1 text-primary">

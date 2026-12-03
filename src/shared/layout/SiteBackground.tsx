@@ -1,5 +1,6 @@
 import { usePrefersReducedMotion } from '@/shared/hooks/usePrefersReducedMotion';
 import { useIsLowEndDevice } from '@/shared/lib/deviceCapability';
+import { useWinterTheme } from '@/shared/lib/winterTheme';
 import { Suspense, lazy, useEffect, useState } from 'react';
 
 const PixelBlast = lazy(() => import('./PixelBlast'));
@@ -7,6 +8,7 @@ const PixelBlast = lazy(() => import('./PixelBlast'));
 export default function SiteBackground() {
   const prefersReducedMotion = usePrefersReducedMotion();
   const isLowEndDevice = useIsLowEndDevice();
+  const [winterMode] = useWinterTheme();
   const [ready, setReady] = useState(false);
 
   const showStaticPattern = prefersReducedMotion || isLowEndDevice;
@@ -45,7 +47,7 @@ export default function SiteBackground() {
               <PixelBlast
                 variant="circle"
                 pixelSize={6}
-                color="#cba6f7"
+                color={winterMode ? '#b4befe' : '#cba6f7'}
                 patternScale={3}
                 patternDensity={1}
                 pixelSizeJitter={0.4}

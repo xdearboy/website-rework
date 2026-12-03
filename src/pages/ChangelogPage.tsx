@@ -1,14 +1,10 @@
+import { useIntroReveal } from '@/shared/hooks/useIntroReveal';
 import PageShell from '@/shared/layout/PageShell';
 import { formatDate } from '@/shared/lib/formatDate';
-import { getMotionMediaQueries } from '@/shared/lib/motion';
 import { Skeleton, SkeletonGroup } from '@/shared/ui/Skeleton';
-import { useGSAP } from '@gsap/react';
-import gsap from 'gsap';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-
-gsap.registerPlugin(useGSAP);
 
 interface ChangelogEntry {
   hash: string;
@@ -23,53 +19,37 @@ export default function ChangelogPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [entries, setEntries] = useState<ChangelogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const requestIdRef = useRef(0);
 
-  const load = () => {
+  const load = useCallback(() => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
-    setError(null);
+    setLoadFailed(false);
     fetch('/changelog.json')
       .then((res) => {
         if (!res.ok) throw new Error(`Failed to fetch changelog: ${res.status}`);
         return res.json() as Promise<{ entries: ChangelogEntry[] }>;
       })
-      .then((manifest) => setEntries(manifest.entries))
-      .catch(() => setError(t('errors.loadFailed')))
-      .finally(() => setLoading(false));
-  };
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: load is defined in component, stable
-  useEffect(() => {
-    load();
+      .then((manifest) => {
+        if (requestIdRef.current === requestId) setEntries(manifest.entries);
+      })
+      .catch(() => {
+        if (requestIdRef.current === requestId) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (requestIdRef.current === requestId) setLoading(false);
+      });
   }, []);
 
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
+  useEffect(() => {
+    load();
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [load]);
 
-      mm.add(getMotionMediaQueries(), (context) => {
-        const { reduceMotion } = context.conditions as { reduceMotion: boolean };
-
-        if (reduceMotion) {
-          gsap.set('[data-animate]', { opacity: 1, y: 0, clearProps: 'transform' });
-          return;
-        }
-
-        const introTargets = gsap.utils.toArray<HTMLElement>('[data-animate="intro"]');
-        gsap.set(introTargets, { opacity: 0, y: 24 });
-        gsap.to(introTargets, {
-          opacity: 1,
-          y: 0,
-          duration: 0.7,
-          ease: 'power3.out',
-          stagger: 0.12,
-        });
-      });
-
-      return () => mm.revert();
-    },
-    { scope: containerRef, dependencies: [loading, error] }
-  );
+  useIntroReveal(containerRef, [loading, loadFailed]);
 
   return (
     <PageShell>
@@ -84,9 +64,9 @@ export default function ChangelogPage() {
         </section>
 
         <section data-animate="intro" className="mt-6">
-          {error ? (
+          {loadFailed ? (
             <div className="space-y-2 text-sm sm:text-base">
-              <p className="text-muted-foreground">{error}</p>
+              <p className="text-muted-foreground">{t('errors.loadFailed')}</p>
               <button
                 type="button"
                 onClick={load}

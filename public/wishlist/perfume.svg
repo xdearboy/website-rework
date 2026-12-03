@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#362c47"/>
+      <stop offset="100%" stop-color="#14151c"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="238" rx="88" ry="11" fill="#000" opacity="0.45"/>
+  <rect x="172" y="64" width="56" height="30" rx="4" fill="#2b2e3d" stroke="#cba6f7" stroke-width="2"/>
+  <rect x="184" y="94" width="32" height="14" fill="#9ea4b3"/>
+  <rect x="136" y="108" width="128" height="120" rx="16" fill="#232634" stroke="#cba6f7" stroke-width="2.5"/>
+  <rect x="156" y="138" width="88" height="60" rx="6" fill="#171923" stroke="#5a607a"/>
+  <text x="170" y="172" fill="#cba6f7" font-family="monospace" font-size="13" font-weight="bold">PARFUM</text>
+</svg>

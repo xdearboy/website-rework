@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#35324a"/>
+      <stop offset="100%" stop-color="#171720"/>
+    </radialGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e5e7eb"/>
+      <stop offset="50%" stop-color="#b6bcc8"/>
+      <stop offset="100%" stop-color="#8b92a1"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3a405a"/>
+      <stop offset="50%" stop-color="#1a1d2b"/>
+      <stop offset="100%" stop-color="#0f111a"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="226" rx="126" ry="14" fill="#000000" opacity="0.45"/>
+  <rect x="78" y="88" width="244" height="128" rx="12" fill="#181822" stroke="#3c3f52" stroke-width="2"/>
+  <path d="M78 100a12 12 0 0 1 12-12h220a12 12 0 0 1 12 12v22H78v-22z" fill="url(#silver)"/>
+  <rect x="96" y="79" width="32" height="9" rx="2" fill="#2a2d3a"/>
+  <rect x="262" y="76" width="24" height="12" rx="3" fill="#9ea4b3"/>
+  <circle cx="298" cy="84" r="7" fill="#d9534f"/>
+  <rect x="94" y="96" width="30" height="18" rx="4" fill="#1b1e28" stroke="#6c7385" stroke-width="1.5"/>
+  <circle cx="109" cy="105" r="5" fill="#7aa2f7" opacity="0.6"/>
+  <circle cx="235" cy="105" r="7" fill="#232634" stroke="#7d8496" stroke-width="1.5"/>
+  <rect x="82" y="122" width="236" height="84" rx="6" fill="#1c1d26"/>
+  <circle cx="205" cy="164" r="50" fill="#12131a" stroke="#9ea4b3" stroke-width="3"/>
+  <circle cx="205" cy="164" r="40" fill="url(#lens)" stroke="#4c536b" stroke-width="2"/>
+  <circle cx="205" cy="164" r="24" fill="#0c0e16" stroke="#2d3347" stroke-width="1.5"/>
+  <circle cx="194" cy="152" r="8" fill="#cba6f7" opacity="0.35"/>
+  <circle cx="218" cy="175" r="4" fill="#89dceb" opacity="0.4"/>
+  <text x="148" y="109" fill="#2a2e39" font-family="monospace" font-size="10" font-weight="bold">FUJIFILM X-E5</text>
+</svg>

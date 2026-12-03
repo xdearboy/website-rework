@@ -1,0 +1,18 @@
+{
+  "title": "онлайн-чат",
+  "onlineCount": "{{count}} онлайн",
+  "guestsSuffix": "+ ещё {{count}} гост.",
+  "nobodySignedIn": "пока никто не вошёл через github",
+  "emptyChat": "чат пустой — напиши первым!",
+  "signInPrompt": "войди через github, чтобы писать в общий чат",
+  "signInButton": "войти через github",
+  "inputPlaceholder": "написать в чат...",
+  "sendAria": "Отправить сообщение",
+  "deleteAria": "Удалить сообщение",
+  "openAria": "Открыть онлайн-чат",
+  "closeAria": "Свернуть онлайн-чат",
+  "cursorsOn": "курсоры: вкл",
+  "cursorsOff": "курсоры: выкл",
+  "rateLimited": "подожди {{seconds}} сек. перед следующим сообщением",
+  "sendFailed": "не удалось отправить сообщение"
+}

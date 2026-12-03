@@ -1,11 +1,12 @@
 import PostListItem from '@/features/blog/components/PostListItem';
 import { type PostMeta, fetchManifest } from '@/features/blog/lib/blog-client';
+import { useIntroReveal } from '@/shared/hooks/useIntroReveal';
 import PageShell from '@/shared/layout/PageShell';
 import { getMotionMediaQueries } from '@/shared/lib/motion';
 import { Skeleton, SkeletonGroup } from '@/shared/ui/Skeleton';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -18,8 +19,9 @@ export default function BlogPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const [posts, setPosts] = useState<PostMeta[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [query, setQuery] = useState('');
+  const requestIdRef = useRef(0);
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTag = searchParams.get('tag');
   const setActiveTag = (tag: string | null) => {
@@ -44,47 +46,30 @@ export default function BlogPage() {
     });
   }, [posts, query, activeTag]);
 
-  const load = () => {
+  const load = useCallback(() => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
-    setError(null);
+    setLoadFailed(false);
     fetchManifest()
-      .then((m) => setPosts(m.posts))
-      .catch(() => setError(t('errors.loadPosts')))
-      .finally(() => setLoading(false));
-  };
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: load is defined in component, stable
-  useEffect(() => {
-    load();
+      .then((m) => {
+        if (requestIdRef.current === requestId) setPosts(m.posts);
+      })
+      .catch(() => {
+        if (requestIdRef.current === requestId) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (requestIdRef.current === requestId) setLoading(false);
+      });
   }, []);
 
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
+  useEffect(() => {
+    load();
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [load]);
 
-      mm.add(getMotionMediaQueries(), (context) => {
-        const { reduceMotion } = context.conditions as { reduceMotion: boolean };
-
-        if (reduceMotion) {
-          gsap.set('[data-animate]', { opacity: 1, y: 0, clearProps: 'transform' });
-          return;
-        }
-
-        const introTargets = gsap.utils.toArray<HTMLElement>('[data-animate="intro"]');
-        gsap.set(introTargets, { opacity: 0, y: 24 });
-        gsap.to(introTargets, {
-          opacity: 1,
-          y: 0,
-          duration: 0.7,
-          ease: 'power3.out',
-          stagger: 0.12,
-        });
-      });
-
-      return () => mm.revert();
-    },
-    { scope: containerRef, dependencies: [loading, error] }
-  );
+  useIntroReveal(containerRef, [loading, loadFailed]);
 
   useGSAP(
     () => {
@@ -161,7 +146,7 @@ export default function BlogPage() {
           <h3>{t('title')}</h3>
         </section>
 
-        {!loading && !error && posts.length > 0 && (
+        {!loading && !loadFailed && posts.length > 0 && (
           <section data-animate="intro" className="mb-6 space-y-3">
             <input
               type="text"
@@ -203,9 +188,9 @@ export default function BlogPage() {
         )}
 
         <section data-animate="intro">
-          {error ? (
+          {loadFailed ? (
             <div className="space-y-2 text-sm sm:text-base">
-              <p className="text-muted-foreground">{error}</p>
+              <p className="text-muted-foreground">{t('errors.loadPosts')}</p>
               <button
                 type="button"
                 onClick={load}

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#352c44"/>
+      <stop offset="100%" stop-color="#15151e"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <g transform="rotate(-8 145 125)">
+    <rect x="92" y="84" width="106" height="82" rx="12" fill="#232635" stroke="#cba6f7" stroke-width="3"/>
+    <text x="112" y="132" fill="#cba6f7" font-family="monospace" font-size="20" font-weight="bold">&lt;/&gt;</text>
+  </g>
+  <g transform="rotate(9 250 155)">
+    <circle cx="250" cy="155" r="52" fill="#232635" stroke="#7fdfff" stroke-width="3"/>
+    <text x="218" y="162" fill="#7fdfff" font-family="monospace" font-size="16" font-weight="bold">~/dev</text>
+  </g>
+  <rect x="148" y="166" width="96" height="48" rx="24" fill="#1e2230" stroke="#a6e3a1" stroke-width="3"/>
+  <text x="172" y="196" fill="#a6e3a1" font-family="monospace" font-size="15" font-weight="bold">LINUX</text>
+</svg>

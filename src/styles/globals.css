@@ -282,3 +282,24 @@
     animation-delay: 0.4s;
   }
 }
+
+/* -------------------------------------------------------------------- */
+/* Winter / New Year mode accents                                       */
+/* -------------------------------------------------------------------- */
+@keyframes winter-twinkle {
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.42;
+    transform: translateY(0.5px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .winter-bulb {
+    animation: winter-twinkle 2.4s ease-in-out infinite;
+  }
+}

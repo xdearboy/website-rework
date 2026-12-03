@@ -59,11 +59,10 @@ export const contacts: ContactLink[] = [
 ];
 
 export const explorePages: ExplorePage[] = [
-  { labelKey: 'sections.explore.facts', to: '/facts' },
   { labelKey: 'sections.explore.status', to: '/status' },
   { labelKey: 'sections.explore.blog', to: '/blog' },
   { labelKey: 'sections.explore.gallery', to: '/gallery' },
-  { labelKey: 'sections.explore.degens', to: '/degens' },
+  { labelKey: 'sections.explore.wishlist', to: '/wishlist' },
   { labelKey: 'sections.explore.donate', to: '/donate' },
   { labelKey: 'sections.explore.wpw', to: '/wpw' },
   { labelKey: 'sections.explore.uses', to: '/uses' },

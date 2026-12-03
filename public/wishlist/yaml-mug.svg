@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#3b293f"/>
+      <stop offset="100%" stop-color="#15151e"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="194" cy="232" rx="88" ry="12" fill="#000" opacity="0.45"/>
+  <path d="M254 114h26c16 0 26 12 26 28s-10 28-26 28h-26" stroke="#cdd6f4" stroke-width="12" stroke-linecap="round" fill="none"/>
+  <rect x="122" y="88" width="136" height="136" rx="16" fill="#e6e9ef" stroke="#9ca0b0" stroke-width="2"/>
+  <ellipse cx="190" cy="88" rx="68" ry="12" fill="#b4befe"/>
+  <text x="142" y="148" fill="#181825" font-family="monospace" font-size="16" font-weight="bold">SENIOR</text>
+  <text x="150" y="170" fill="#d20f39" font-family="monospace" font-size="18" font-weight="bold">YAML</text>
+  <text x="138" y="190" fill="#181825" font-family="monospace" font-size="13" font-weight="bold">ENGINEER</text>
+</svg>

@@ -1,11 +1,11 @@
 {
   "header": {
-    "subtitle": "mid-level devops engineer & fullstack developer",
+    "subtitle": "mid-level devops engineer",
     "avatarAlt": "xdearboy avatar"
   },
   "about": {
     "title": "about me",
-    "paragraph1": "hey! i'm <strong>xdearboy</strong> — a mid-level devops engineer and fullstack developer. i build practical products: bots, backend services, and fast web apps, all backed by a solid infra/devops foundation. i'm also crazy about photography — check out the gallery section.",
+    "paragraph1": "hey! i'm <strong>xdearboy</strong> — a mid-level devops engineer. i build reliable infrastructure, automate workflows, and occasionally write backend and web apps. i also love photography — check out the gallery.",
     "paragraph2": "my focus leans more toward devops: cloud infrastructure, automation, and linux administration; plus fullstack development (python/js/ts/rust). i'm also just a tiny bit into network administration. timezone — utc+3, languages:",
     "languages": {
       "ru": "native",
@@ -13,8 +13,7 @@
       "ua": "a little",
       "cn": "gave up"
     },
-    "networking": "i meet a lot of people from very different fields — if you need a contact or an opinion, just ask.",
-    "moreLink": "more about me and live facts →"
+    "networking": "i meet a lot of people from very different fields — if you need a contact or an opinion, just ask."
   },
   "contacts": {
     "github": "github",
@@ -26,7 +25,7 @@
     "items": {
       "kubernetes": "digging deeper into kubernetes & monitoring (currently learning)",
       "devops": "automation and devops remain the focus",
-      "bots": "building new bots and backend services for my own projects",
+      "bots": "building infrastructure and backend services for my own projects",
       "redesign": "gradually moving to the site's new design (this very redesign)"
     }
   },
@@ -34,11 +33,10 @@
     "title": "sections",
     "latestPost": "latest post:",
     "explore": {
-      "facts": "facts",
       "status": "status",
       "blog": "blog",
       "gallery": "gallery",
-      "degens": "degens",
+      "wishlist": "wishlist",
       "donate": "donate",
       "wpw": "WPW syndrome",
       "uses": "uses",

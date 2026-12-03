@@ -2,8 +2,7 @@
   "nav": {
     "back": "← back",
     "backToBlog": "← back to blog",
-    "backToHome": "← back",
-    "backToDegens": "← back"
+    "backToHome": "← back"
   },
   "status": {
     "loading": "loading...",

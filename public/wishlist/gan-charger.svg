@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="45%" r="65%">
+      <stop offset="0%" stop-color="#283546"/>
+      <stop offset="100%" stop-color="#14151e"/>
+    </radialGradient>
+  </defs>
+  <rect width="400" height="300" fill="url(#bg)"/>
+  <ellipse cx="200" cy="232" rx="100" ry="12" fill="#000" opacity="0.45"/>
+  <rect x="136" y="72" width="128" height="148" rx="14" fill="#232635" stroke="#5b6380" stroke-width="2.5"/>
+  <rect x="158" y="96" width="38" height="14" rx="4" fill="#151722" stroke="#89b4fa" stroke-width="1.5"/>
+  <rect x="158" y="122" width="38" height="14" rx="4" fill="#151722" stroke="#89b4fa" stroke-width="1.5"/>
+  <rect x="158" y="148" width="38" height="14" rx="4" fill="#151722" stroke="#a6e3a1" stroke-width="1.5"/>
+  <path d="M224 106l-14 26h14l-10 24 24-30h-14l10-20z" fill="#f9e2af"/>
+  <text x="156" y="196" fill="#cdd6f4" font-family="monospace" font-size="14" font-weight="bold">GaN 100W</text>
+</svg>
