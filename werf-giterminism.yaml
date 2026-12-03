@@ -3,6 +3,7 @@ config:
   goTemplateRendering:
     allowEnvVariables:
       - GITHUB_SHA
+      - DOCKER_REGISTRY
   dockerfile:
     allowContextAddFiles:
       - public/changelog.json
