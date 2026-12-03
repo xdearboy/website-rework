@@ -14,14 +14,14 @@ jobs:
 
       - name: Install and build
         run: |
-          docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
+          bash .github/scripts/dretry docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
             "bun install --frozen-lockfile && bun run build"
 
       # vitest runs under node because tinypool relies on worker_threads APIs
       # that bun does not support yet; production runs native bun
       - name: Lint, typecheck and test
         run: |
-          docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/library/node:20-alpine sh -c \
+          bash .github/scripts/dretry docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/library/node:20-alpine sh -c \
             "npx biome ci src plugins scripts e2e && npx tsc --noEmit && npx knip --no-progress && npx vitest run"
 
       - name: Verify Postgres schema and queries
@@ -29,22 +29,22 @@ jobs:
           net="ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           docker network create "$net" >/dev/null
           trap 'docker rm -f "pg-${net}" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
-          docker run -d --name "pg-${net}" --network "$net" \
+          bash .github/scripts/dretry docker run -d --name "pg-${net}" --network "$net" \
             -e POSTGRES_USER=portfolio \
             -e POSTGRES_PASSWORD=portfolio \
             -e POSTGRES_DB=portfolio \
             mirror.gcr.io/library/postgres:16-alpine >/dev/null
-          docker run --rm --network "$net" \
+          bash .github/scripts/dretry docker run --rm --network "$net" \
             -e DATABASE_URL="postgresql://portfolio:portfolio@pg-${net}:5432/portfolio" \
             -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine \
             bun run scripts/verify-db.ts
 
       - name: Verify Docker builds (web and api)
         run: |
-          docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
+          bash .github/scripts/dretry docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
             "apk add --no-cache git >/dev/null && git config --global --add safe.directory /app && bun run scripts/generate-changelog.ts"
-          docker build --target web -t "portfolio-web-ci-${GITHUB_RUN_ID}" .
-          docker build --target api -t "portfolio-api-ci-${GITHUB_RUN_ID}" .
+          bash .github/scripts/dretry docker build --target web -t "portfolio-web-ci-${GITHUB_RUN_ID}" .
+          bash .github/scripts/dretry docker build --target api -t "portfolio-api-ci-${GITHUB_RUN_ID}" .
           docker rmi "portfolio-web-ci-${GITHUB_RUN_ID}" "portfolio-api-ci-${GITHUB_RUN_ID}" >/dev/null 2>&1 || true
 
   converge:
@@ -64,7 +64,7 @@ jobs:
 
       - name: Generate changelog
         run: |
-          docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
+          bash .github/scripts/dretry docker run --rm -v "$PWD":/app -w /app mirror.gcr.io/oven/bun:1.3.5-alpine sh -c \
             "apk add --no-cache git >/dev/null && git config --global --add safe.directory /app && bun run scripts/generate-changelog.ts"
           count=$(grep -o '"hash"' public/changelog.json | wc -l)
           echo "changelog entries: $count"

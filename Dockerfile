@@ -1,4 +1,5 @@
-FROM mirror.gcr.io/oven/bun:1.3.5-alpine AS frontend-builder
+ARG REGISTRY=mirror.gcr.io
+FROM ${REGISTRY}/oven/bun:1.3.5-alpine AS frontend-builder
 WORKDIR /app
 
 COPY package.json bun.lock* ./
@@ -15,7 +16,7 @@ ENV GIT_COMMIT_HASH=${GIT_COMMIT_HASH}
 
 RUN bun run build
 
-FROM mirror.gcr.io/library/nginx:1.27-alpine AS web
+FROM ${REGISTRY}/library/nginx:1.27-alpine AS web
 COPY --from=frontend-builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/nginx.conf
 RUN chown -R 101:101 /usr/share/nginx/html /var/cache/nginx /var/log/nginx
@@ -23,7 +24,7 @@ USER 101
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]
 
-FROM mirror.gcr.io/oven/bun:1.3.5-alpine AS api
+FROM ${REGISTRY}/oven/bun:1.3.5-alpine AS api
 WORKDIR /app
 
 COPY package.json bun.lock* ./
