@@ -1,5 +1,6 @@
 import { type SessionUser, fetchSession } from '@/shared/lib/auth-client';
 import { formatTime } from '@/shared/lib/formatDate';
+import { getDocumentHeight, getScrollTop } from '@/shared/lib/smoothScroll';
 import ModalPortal from '@/shared/ui/ModalPortal';
 import { MessageSquare, MousePointer2, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -60,11 +61,13 @@ export default function LiveDock() {
   const [messages, setMessages] = useState<LiveChatMessage[]>([]);
   const [cursors, setCursors] = useState<Record<string, TrackedCursor>>({});
   const [showCursors, setShowCursors] = useState<boolean>(readCursorsPreference);
+  const [docHeight, setDocHeight] = useState<number>(getDocumentHeight);
   const [unreadCount, setUnreadCount] = useState(0);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
+  const cursorLayerRef = useRef<HTMLDivElement>(null);
   const clientIdRef = useRef<string>('server-client');
   const openRef = useRef(open);
   openRef.current = open;
@@ -211,28 +214,60 @@ export default function LiveDock() {
 
   useEffect(() => {
     let lastSentAt = 0;
-    let lastX = -100;
-    let lastY = -100;
+    let hasPointer = false;
+    let lastClientX = -100;
+    let lastClientY = -100;
+    let lastSentDx = Number.NaN;
+    let lastSentNy = Number.NaN;
 
-    const handlePointerMove = (event: PointerEvent) => {
-      if (event.pointerType === 'touch' || !showCursorsRef.current) return;
+    const emitCursor = (clientX: number, clientY: number) => {
+      if (!showCursorsRef.current) return;
       const ws = wsRef.current;
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
       const now = Date.now();
       if (now - lastSentAt < CURSOR_THROTTLE_MS) return;
-      if (Math.abs(event.clientX - lastX) < 4 && Math.abs(event.clientY - lastY) < 4) return;
+
+      const dx = Math.round(clientX - window.innerWidth / 2);
+      const ny = Math.max(
+        0,
+        Math.min(1, Math.round(((getScrollTop() + clientY) / getDocumentHeight()) * 10000) / 10000)
+      );
+      if (dx === lastSentDx && ny === lastSentNy) return;
 
       lastSentAt = now;
-      lastX = event.clientX;
-      lastY = event.clientY;
-
-      const dx = Math.round(event.clientX - window.innerWidth / 2);
-      const ny = Math.max(0, Math.min(1, event.clientY / Math.max(1, window.innerHeight)));
+      lastSentDx = dx;
+      lastSentNy = ny;
       ws.send(JSON.stringify({ type: 'cursor', dx, ny, page: pathnameRef.current }));
     };
 
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      if (
+        hasPointer &&
+        Math.abs(event.clientX - lastClientX) < 3 &&
+        Math.abs(event.clientY - lastClientY) < 3
+      ) {
+        return;
+      }
+      hasPointer = true;
+      lastClientX = event.clientX;
+      lastClientY = event.clientY;
+      emitCursor(lastClientX, lastClientY);
+    };
+
+    const handleScroll = () => {
+      if (!hasPointer) return;
+      emitCursor(lastClientX, lastClientY);
+    };
+
+    const handlePointerLeave = () => {
+      hasPointer = false;
+    };
+
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    document.addEventListener('mouseleave', handlePointerLeave);
     const pruneTimer = setInterval(() => {
       const cutoff = Date.now() - CURSOR_TTL_MS;
       setCursors((prev) => {
@@ -246,6 +281,8 @@ export default function LiveDock() {
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('scroll', handleScroll);
+      document.removeEventListener('mouseleave', handlePointerLeave);
       clearInterval(pruneTimer);
     };
   }, []);
@@ -294,34 +331,72 @@ export default function LiveDock() {
   const visibleCursors = showCursors
     ? Object.values(cursors).filter((cursor) => cursor.page === pathname)
     : [];
+  const hasVisibleCursors = visibleCursors.length > 0;
+
+  useEffect(() => {
+    if (!hasVisibleCursors) return;
+
+    let rafId = 0;
+    let lastScrollY = Number.NaN;
+    let lastHeight = getDocumentHeight();
+    setDocHeight(lastHeight);
+
+    const syncCursorLayer = () => {
+      const nextScrollY = Math.round(getScrollTop());
+      if (cursorLayerRef.current && nextScrollY !== lastScrollY) {
+        lastScrollY = nextScrollY;
+        cursorLayerRef.current.style.transform = `translate3d(0, ${-nextScrollY}px, 0)`;
+      }
+
+      const nextHeight = getDocumentHeight();
+      if (Math.abs(nextHeight - lastHeight) > 4) {
+        lastHeight = nextHeight;
+        setDocHeight(nextHeight);
+      }
+
+      rafId = window.requestAnimationFrame(syncCursorLayer);
+    };
+
+    rafId = window.requestAnimationFrame(syncCursorLayer);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [hasVisibleCursors]);
 
   return (
     <ModalPortal>
-      {visibleCursors.length > 0 && (
+      {hasVisibleCursors && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-30 overflow-hidden font-mono"
         >
-          {visibleCursors.map((cursor) => {
-            const color = colorForCursor(cursor.cursorId);
-            return (
-              <div
-                key={cursor.cursorId}
-                className="absolute top-0 left-1/2 flex items-start gap-1 transition-transform duration-100 ease-linear"
-                style={{
-                  transform: `translate3d(${cursor.dx}px, ${Math.round(cursor.ny * 100)}vh, 0)`,
-                }}
-              >
-                <MousePointer2 className="size-4 drop-shadow" style={{ color, fill: color }} />
-                <span
-                  className="mt-3 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-[#11111b] shadow"
-                  style={{ backgroundColor: color }}
+          <div
+            ref={cursorLayerRef}
+            className="absolute inset-x-0 top-0"
+            style={{
+              transform: `translate3d(0, ${-Math.round(getScrollTop())}px, 0)`,
+            }}
+          >
+            {visibleCursors.map((cursor) => {
+              const color = colorForCursor(cursor.cursorId);
+              const docY = Math.round(cursor.ny * docHeight);
+              return (
+                <div
+                  key={cursor.cursorId}
+                  className="absolute top-0 left-1/2 flex items-start gap-1 transition-transform duration-100 ease-linear"
+                  style={{
+                    transform: `translate3d(${cursor.dx}px, ${docY}px, 0)`,
+                  }}
                 >
-                  {cursor.label}
-                </span>
-              </div>
-            );
-          })}
+                  <MousePointer2 className="size-4 drop-shadow" style={{ color, fill: color }} />
+                  <span
+                    className="mt-3 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-[#11111b] shadow"
+                    style={{ backgroundColor: color }}
+                  >
+                    {cursor.label}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 

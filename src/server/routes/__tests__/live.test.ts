@@ -2,7 +2,7 @@
 import { Elysia } from 'elysia';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { sanitizeOAuthNext } from '../../lib/auth';
-import { type LiveRouteDeps, createLiveRoutes, sanitizeLivePage } from '../live';
+import { type LiveRouteDeps, createLiveRoutes, parseClientAction, sanitizeLivePage } from '../live';
 
 const OWNER = { githubId: 105206420, login: 'xdearboy', avatarUrl: 'https://avatars/1' };
 const GUEST = { githubId: 999001, login: 'someguest', avatarUrl: 'https://avatars/2' };
@@ -164,9 +164,23 @@ describe('live routes', () => {
     expect(ownerDel.status).toBe(200);
   });
 
-  it('sanitizes live pages and extended OAuth next routes', () => {
+  it('sanitizes live pages, cursor payloads, and extended OAuth next routes', () => {
     expect(sanitizeLivePage('/wishlist?occasion=birthday')).toBe('/wishlist');
     expect(sanitizeLivePage('//evil.com')).toBe('/');
+    expect(
+      parseClientAction({ type: 'cursor', dx: 184.6, ny: 0.43219, page: '/wishlist' })
+    ).toEqual({
+      type: 'cursor',
+      dx: 185,
+      ny: 0.4322,
+      page: '/wishlist',
+    });
+    expect(parseClientAction({ type: 'cursor', dx: -9999, ny: 1.5 })).toEqual({
+      type: 'cursor',
+      dx: -1200,
+      ny: 1,
+      page: undefined,
+    });
     expect(sanitizeOAuthNext('/')).toBe('/');
     expect(sanitizeOAuthNext('/blog/prompp')).toBe('/blog/prompp');
     expect(sanitizeOAuthNext('https://evil.com')).toBe('/guestbook');

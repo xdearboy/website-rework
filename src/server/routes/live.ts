@@ -73,7 +73,7 @@ function sanitizeClientId(raw: unknown): string {
   return randomUUID();
 }
 
-function parseClientAction(raw: unknown): ClientIncomingAction | null {
+export function parseClientAction(raw: unknown): ClientIncomingAction | null {
   let candidate: unknown = raw;
   if (typeof raw === 'string') {
     try {
@@ -107,7 +107,7 @@ function parseClientAction(raw: unknown): ClientIncomingAction | null {
     return {
       type: 'cursor',
       dx: Math.max(-1200, Math.min(1200, Math.round(obj.dx))),
-      ny: Math.max(0, Math.min(1, Math.round(obj.ny * 1000) / 1000)),
+      ny: Math.max(0, Math.min(1, Math.round(obj.ny * 10000) / 10000)),
       page: typeof obj.page === 'string' ? obj.page : undefined,
     };
   }
