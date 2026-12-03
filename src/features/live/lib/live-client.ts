@@ -31,6 +31,23 @@ export interface LiveCursor {
   ny: number;
 }
 
+export interface LiveClick extends LiveCursor {
+  clickId: string;
+}
+
+export type LiveDuelAction = 'challenge' | 'accept' | 'commit' | 'reveal' | 'cancel';
+
+export interface LiveDuelEvent {
+  duelId: string;
+  action: LiveDuelAction;
+  senderId: string;
+  senderLabel: string;
+  targetId?: string;
+  commit?: string;
+  choice?: 'rock' | 'paper' | 'scissors';
+  nonce?: string;
+}
+
 export type LiveServerEvent =
   | {
       type: 'init';
@@ -44,6 +61,8 @@ export type LiveServerEvent =
   | { type: 'message'; message: LiveChatMessage }
   | { type: 'delete'; id: number }
   | { type: 'cursor'; cursor: LiveCursor }
+  | { type: 'click'; click: LiveClick }
+  | { type: 'duel'; duel: LiveDuelEvent }
   | { type: 'error'; code: string; message: string; retryAfter?: number };
 
 const CLIENT_ID_STORAGE_KEY = 'live-client-id';

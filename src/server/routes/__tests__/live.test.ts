@@ -181,6 +181,28 @@ describe('live routes', () => {
       ny: 1,
       page: undefined,
     });
+    expect(parseClientAction({ type: 'click', dx: 42.2, ny: 0.25, page: '/blog' })).toEqual({
+      type: 'click',
+      dx: 42,
+      ny: 0.25,
+      page: '/blog',
+    });
+    expect(
+      parseClientAction({
+        type: 'duel',
+        duelId: 'duel_12345',
+        action: 'commit',
+        commit: 'deadbeef01',
+      })
+    ).toEqual({
+      type: 'duel',
+      duelId: 'duel_12345',
+      action: 'commit',
+      targetId: undefined,
+      commit: 'deadbeef01',
+      choice: undefined,
+      nonce: undefined,
+    });
     expect(sanitizeOAuthNext('/')).toBe('/');
     expect(sanitizeOAuthNext('/blog/prompp')).toBe('/blog/prompp');
     expect(sanitizeOAuthNext('https://evil.com')).toBe('/guestbook');

@@ -14,5 +14,23 @@
   "cursorsOn": "cursors: on",
   "cursorsOff": "cursors: off",
   "rateLimited": "wait {{seconds}}s before sending another message",
-  "sendFailed": "failed to send message"
+  "sendFailed": "failed to send message",
+  "rps": {
+    "button": "rps",
+    "title": "rock-paper-scissors",
+    "challengeAll": "challenge online",
+    "vsCluster": "vs Cluster",
+    "waiting": "waiting for opponent...",
+    "incoming": "{{player}} wants to play rps!",
+    "accept": "accept",
+    "cancel": "cancel",
+    "pickPrompt": "pick your move ({{p1}} vs {{p2}}):",
+    "waitingPick": "locked in, waiting for {{opponent}}...",
+    "draw": "draw!",
+    "won": "{{winner}} wins!",
+    "rematch": "rematch",
+    "rock": "rock",
+    "paper": "paper",
+    "scissors": "scissors"
+  }
 }

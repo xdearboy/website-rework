@@ -8,13 +8,17 @@ import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router-dom';
 import {
   type LiveChatMessage,
+  type LiveClick,
   type LiveCursor,
+  type LiveDuelEvent,
   type LivePresenceSnapshot,
   type LiveServerEvent,
   buildLiveWebSocketUrl,
   fetchLiveState,
   getOrCreateLiveClientId,
 } from '../lib/live-client';
+import { type RpsChoice, hashRpsCommit, pickRandomRpsChoice } from '../lib/rps';
+import RpsDuelBar, { type ActiveDuel, verifyRpsReveal } from './RpsDuelBar';
 
 const EMPTY_PRESENCE: LivePresenceSnapshot = {
   totalOnline: 0,
@@ -24,13 +28,87 @@ const EMPTY_PRESENCE: LivePresenceSnapshot = {
 
 const HEARTBEAT_INTERVAL_MS = 25_000;
 const CURSOR_THROTTLE_MS = 80;
+const CLICK_THROTTLE_MS = 140;
 const CURSOR_TTL_MS = 4500;
+const CLICK_TTL_MS = 650;
 const CURSORS_STORAGE_KEY = 'live-cursors-enabled';
 const CURSOR_COLORS = ['#cba6f7', '#89dceb', '#a6e3a1', '#fab387', '#f38ba8', '#f9e2af'] as const;
 const RECONNECT_DELAYS_MS = [2000, 5000, 15000] as const;
 
 interface TrackedCursor extends LiveCursor {
   lastSeen: number;
+}
+
+interface TrackedClick extends LiveClick {
+  createdAt: number;
+}
+
+function computeDocumentPointer(clientX: number, clientY: number): { dx: number; ny: number } {
+  const dx = Math.round(clientX - window.innerWidth / 2);
+  const ny = Math.max(
+    0,
+    Math.min(1, Math.round(((getScrollTop() + clientY) / getDocumentHeight()) * 10000) / 10000)
+  );
+  return { dx, ny };
+}
+
+function applyIncomingDuelEvent(prev: ActiveDuel | null, duel: LiveDuelEvent): ActiveDuel | null {
+  if (duel.action === 'challenge') {
+    if (prev && prev.phase === 'picking') return prev;
+    return {
+      duelId: duel.duelId,
+      phase: 'waiting',
+      isBot: false,
+      challengerId: duel.senderId,
+      challengerLabel: duel.senderLabel,
+      opponentId: null,
+      opponentLabel: null,
+      myChoice: null,
+      myNonce: null,
+      commits: {},
+      choices: {},
+      revealed: false,
+    };
+  }
+
+  if (!prev || prev.duelId !== duel.duelId) return prev;
+
+  if (duel.action === 'cancel') {
+    return null;
+  }
+
+  if (duel.action === 'accept' && prev.phase === 'waiting' && duel.senderId !== prev.challengerId) {
+    return {
+      ...prev,
+      phase: 'picking',
+      opponentId: duel.senderId,
+      opponentLabel: duel.senderLabel,
+    };
+  }
+
+  if (duel.action === 'commit' && duel.commit) {
+    return {
+      ...prev,
+      commits: { ...prev.commits, [duel.senderId]: duel.commit },
+    };
+  }
+
+  if (duel.action === 'reveal' && duel.choice && duel.nonce) {
+    if (!verifyRpsReveal(prev, duel.senderId, duel.choice, duel.nonce)) {
+      return prev;
+    }
+    const nextChoices = { ...prev.choices, [duel.senderId]: duel.choice };
+    const bothDone = Boolean(
+      nextChoices[prev.challengerId] && prev.opponentId && nextChoices[prev.opponentId]
+    );
+    return {
+      ...prev,
+      choices: nextChoices,
+      phase: bothDone ? 'resolved' : prev.phase,
+    };
+  }
+
+  return prev;
 }
 
 function colorForCursor(id: string): string {
@@ -60,6 +138,9 @@ export default function LiveDock() {
   const [presence, setPresence] = useState<LivePresenceSnapshot>(EMPTY_PRESENCE);
   const [messages, setMessages] = useState<LiveChatMessage[]>([]);
   const [cursors, setCursors] = useState<Record<string, TrackedCursor>>({});
+  const [clicks, setClicks] = useState<TrackedClick[]>([]);
+  const [showRps, setShowRps] = useState(false);
+  const [duel, setDuel] = useState<ActiveDuel | null>(null);
   const [showCursors, setShowCursors] = useState<boolean>(readCursorsPreference);
   const [docHeight, setDocHeight] = useState<number>(getDocumentHeight);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -69,6 +150,8 @@ export default function LiveDock() {
   const wsRef = useRef<WebSocket | null>(null);
   const cursorLayerRef = useRef<HTMLDivElement>(null);
   const clientIdRef = useRef<string>('server-client');
+  const hydratedRef = useRef(false);
+  const prevOnlineRef = useRef(0);
   const openRef = useRef(open);
   openRef.current = open;
   const pathnameRef = useRef(pathname);
@@ -136,10 +219,20 @@ export default function LiveDock() {
           setSelf(payload.self);
           setIsOwner(payload.isOwner);
           setPresence(payload.presence);
+          prevOnlineRef.current = payload.presence.totalOnline;
+          hydratedRef.current = true;
           setMessages(payload.messages);
           return;
         }
         if (payload.type === 'presence') {
+          if (hydratedRef.current && payload.presence.totalOnline > prevOnlineRef.current) {
+            window.dispatchEvent(
+              new CustomEvent('site:live-event', {
+                detail: { kind: 'join', totalOnline: payload.presence.totalOnline },
+              })
+            );
+          }
+          prevOnlineRef.current = payload.presence.totalOnline;
           setPresence(payload.presence);
           return;
         }
@@ -154,11 +247,38 @@ export default function LiveDock() {
           }));
           return;
         }
+        if (payload.type === 'click') {
+          if (payload.click.cursorId === clientIdRef.current) return;
+          setClicks((prev) => [...prev.slice(-11), { ...payload.click, createdAt: Date.now() }]);
+          return;
+        }
+        if (payload.type === 'duel') {
+          setDuel((prev) => applyIncomingDuelEvent(prev, payload.duel));
+          if (
+            payload.duel.action === 'challenge' &&
+            payload.duel.senderId !== clientIdRef.current
+          ) {
+            setShowRps(true);
+            if (!openRef.current) {
+              setUnreadCount((prev) => Math.min(99, prev + 1));
+            }
+          }
+          return;
+        }
         if (payload.type === 'message') {
+          let isNewMessage = false;
           setMessages((prev) => {
             if (prev.some((item) => item.id === payload.message.id)) return prev;
+            isNewMessage = true;
             return [...prev.slice(-49), payload.message];
           });
+          if (isNewMessage) {
+            window.dispatchEvent(
+              new CustomEvent('site:live-event', {
+                detail: { kind: 'chat', login: payload.message.login },
+              })
+            );
+          }
           if (openRef.current) {
             requestAnimationFrame(() => feedEndRef.current?.scrollIntoView({ behavior: 'smooth' }));
           } else {
@@ -214,6 +334,7 @@ export default function LiveDock() {
 
   useEffect(() => {
     let lastSentAt = 0;
+    let lastClickAt = 0;
     let hasPointer = false;
     let lastClientX = -100;
     let lastClientY = -100;
@@ -228,11 +349,7 @@ export default function LiveDock() {
       const now = Date.now();
       if (now - lastSentAt < CURSOR_THROTTLE_MS) return;
 
-      const dx = Math.round(clientX - window.innerWidth / 2);
-      const ny = Math.max(
-        0,
-        Math.min(1, Math.round(((getScrollTop() + clientY) / getDocumentHeight()) * 10000) / 10000)
-      );
+      const { dx, ny } = computeDocumentPointer(clientX, clientY);
       if (dx === lastSentDx && ny === lastSentNy) return;
 
       lastSentAt = now;
@@ -256,6 +373,19 @@ export default function LiveDock() {
       emitCursor(lastClientX, lastClientY);
     };
 
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.button !== 0 || !showCursorsRef.current) return;
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+      const now = Date.now();
+      if (now - lastClickAt < CLICK_THROTTLE_MS) return;
+      lastClickAt = now;
+
+      const { dx, ny } = computeDocumentPointer(event.clientX, event.clientY);
+      ws.send(JSON.stringify({ type: 'click', dx, ny, page: pathnameRef.current }));
+    };
+
     const handleScroll = () => {
       if (!hasPointer) return;
       emitCursor(lastClientX, lastClientY);
@@ -266,21 +396,30 @@ export default function LiveDock() {
     };
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     window.addEventListener('scroll', handleScroll, { passive: true });
     document.addEventListener('mouseleave', handlePointerLeave);
     const pruneTimer = setInterval(() => {
-      const cutoff = Date.now() - CURSOR_TTL_MS;
+      const now = Date.now();
+      const cursorCutoff = now - CURSOR_TTL_MS;
+      const clickCutoff = now - CLICK_TTL_MS;
       setCursors((prev) => {
         const entries = Object.entries(prev);
         if (entries.length === 0) return prev;
-        const active = entries.filter(([, cursor]) => cursor.lastSeen > cutoff);
+        const active = entries.filter(([, cursor]) => cursor.lastSeen > cursorCutoff);
         if (active.length === entries.length) return prev;
         return Object.fromEntries(active);
       });
-    }, 1000);
+      setClicks((prev) => {
+        if (prev.length === 0) return prev;
+        const active = prev.filter((click) => click.createdAt > clickCutoff);
+        return active.length === prev.length ? prev : active;
+      });
+    }, 300);
 
     return () => {
       window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('scroll', handleScroll);
       document.removeEventListener('mouseleave', handlePointerLeave);
       clearInterval(pruneTimer);
@@ -292,6 +431,113 @@ export default function LiveDock() {
     setUnreadCount(0);
     feedEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [open]);
+
+  useEffect(() => {
+    if (!duel || duel.isBot || duel.phase !== 'picking' || duel.revealed) return;
+    if (!duel.myChoice || !duel.myNonce || !duel.opponentId) return;
+    if (!duel.commits[duel.challengerId] || !duel.commits[duel.opponentId]) return;
+
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+
+    ws.send(
+      JSON.stringify({
+        type: 'duel',
+        duelId: duel.duelId,
+        action: 'reveal',
+        choice: duel.myChoice,
+        nonce: duel.myNonce,
+      })
+    );
+    setDuel((curr) => (curr && curr.duelId === duel.duelId ? { ...curr, revealed: true } : curr));
+  }, [duel]);
+
+  const startOnlineChallenge = () => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const duelId = `duel_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    setShowRps(true);
+    ws.send(JSON.stringify({ type: 'duel', duelId, action: 'challenge' }));
+  };
+
+  const startBotChallenge = () => {
+    const selfId = clientIdRef.current;
+    const selfLabel = self ? `@${self.login}` : 'guest';
+    if (duel && !duel.isBot && wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: 'duel', duelId: duel.duelId, action: 'cancel' }));
+    }
+    setShowRps(true);
+    setDuel({
+      duelId: `bot_${Date.now().toString(36)}`,
+      phase: 'picking',
+      isBot: true,
+      challengerId: selfId,
+      challengerLabel: selfLabel,
+      opponentId: 'cluster-bot',
+      opponentLabel: '@Кластер',
+      myChoice: null,
+      myNonce: null,
+      commits: {},
+      choices: {},
+      revealed: false,
+    });
+  };
+
+  const acceptDuel = (targetDuel: ActiveDuel) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'duel', duelId: targetDuel.duelId, action: 'accept' }));
+  };
+
+  const cancelDuel = (targetDuel: ActiveDuel) => {
+    if (!targetDuel.isBot && wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({ type: 'duel', duelId: targetDuel.duelId, action: 'cancel' })
+      );
+    }
+    setDuel(null);
+  };
+
+  const pickDuelMove = (choice: RpsChoice) => {
+    if (!duel || duel.phase !== 'picking' || duel.myChoice) return;
+    const nonce = Math.random().toString(36).slice(2, 10);
+    const commit = hashRpsCommit(choice, nonce);
+
+    if (duel.isBot) {
+      const duelId = duel.duelId;
+      const selfId = clientIdRef.current;
+      setDuel((curr) =>
+        curr && curr.duelId === duelId ? { ...curr, myChoice: choice, myNonce: nonce } : curr
+      );
+      window.setTimeout(() => {
+        const botChoice = pickRandomRpsChoice();
+        setDuel((curr) =>
+          curr && curr.duelId === duelId
+            ? {
+                ...curr,
+                phase: 'resolved',
+                choices: { [selfId]: choice, 'cluster-bot': botChoice },
+              }
+            : curr
+        );
+      }, 320);
+      return;
+    }
+
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    setDuel((curr) =>
+      curr && curr.duelId === duel.duelId
+        ? {
+            ...curr,
+            myChoice: choice,
+            myNonce: nonce,
+            commits: { ...curr.commits, [clientIdRef.current]: commit },
+          }
+        : curr
+    );
+    ws.send(JSON.stringify({ type: 'duel', duelId: duel.duelId, action: 'commit', commit }));
+  };
 
   const toggleCursors = () => {
     setShowCursors((prev) => {
@@ -331,10 +577,11 @@ export default function LiveDock() {
   const visibleCursors = showCursors
     ? Object.values(cursors).filter((cursor) => cursor.page === pathname)
     : [];
-  const hasVisibleCursors = visibleCursors.length > 0;
+  const visibleClicks = showCursors ? clicks.filter((click) => click.page === pathname) : [];
+  const hasVisiblePointers = visibleCursors.length > 0 || visibleClicks.length > 0;
 
   useEffect(() => {
-    if (!hasVisibleCursors) return;
+    if (!hasVisiblePointers) return;
 
     let rafId = 0;
     let lastScrollY = Number.NaN;
@@ -359,11 +606,11 @@ export default function LiveDock() {
 
     rafId = window.requestAnimationFrame(syncCursorLayer);
     return () => window.cancelAnimationFrame(rafId);
-  }, [hasVisibleCursors]);
+  }, [hasVisiblePointers]);
 
   return (
     <ModalPortal>
-      {hasVisibleCursors && (
+      {hasVisiblePointers && (
         <div
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-30 overflow-hidden font-mono"
@@ -375,6 +622,22 @@ export default function LiveDock() {
               transform: `translate3d(0, ${-Math.round(getScrollTop())}px, 0)`,
             }}
           >
+            {visibleClicks.map((click) => {
+              const color = colorForCursor(click.cursorId);
+              const docY = Math.round(click.ny * docHeight);
+              return (
+                <div
+                  key={click.clickId}
+                  className="cursor-ripple absolute top-0 left-1/2 size-7 rounded-sm border-2"
+                  style={{
+                    left: `calc(50% + ${click.dx}px)`,
+                    top: `${docY}px`,
+                    borderColor: color,
+                    boxShadow: `0 0 10px ${color}66`,
+                  }}
+                />
+              );
+            })}
             {visibleCursors.map((cursor) => {
               const color = colorForCursor(cursor.cursorId);
               const docY = Math.round(cursor.ny * docHeight);
@@ -418,6 +681,18 @@ export default function LiveDock() {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  onClick={() => setShowRps((prev) => !prev)}
+                  aria-pressed={showRps}
+                  className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
+                    showRps || duel?.phase === 'waiting'
+                      ? 'border-primary/40 text-primary'
+                      : 'border-border/70 text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t('rps.button')}
+                </button>
+                <button
+                  type="button"
                   onClick={toggleCursors}
                   aria-pressed={showCursors}
                   className={`rounded border px-1.5 py-0.5 text-[10px] transition-colors ${
@@ -438,6 +713,23 @@ export default function LiveDock() {
                 </button>
               </div>
             </div>
+
+            {(showRps || duel !== null) && (
+              <RpsDuelBar
+                duel={duel}
+                selfId={clientIdRef.current}
+                connected={connected}
+                onChallengeAll={startOnlineChallenge}
+                onChallengeBot={startBotChallenge}
+                onAccept={acceptDuel}
+                onCancel={cancelDuel}
+                onPick={pickDuelMove}
+                onClose={() => {
+                  setDuel(null);
+                  setShowRps(false);
+                }}
+              />
+            )}
 
             <div className="border-b border-border/60 bg-background/40 px-3 py-2">
               {presence.users.length > 0 ? (

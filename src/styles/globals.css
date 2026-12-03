@@ -303,3 +303,18 @@
     animation: winter-twinkle 2.4s ease-in-out infinite;
   }
 }
+
+@keyframes cursor-ripple {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.9);
+  }
+}
+
+.cursor-ripple {
+  animation: cursor-ripple 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

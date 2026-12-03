@@ -4,6 +4,7 @@ import {
   LIVE_CHAT_LIMIT,
   LIVE_COOLDOWN_SECONDS,
   type LiveChatMessage,
+  type LiveDuelAction,
   type LiveNotifyEvent,
   type LiveOnlineUser,
   type LivePresenceSnapshot,
@@ -23,6 +24,17 @@ import { logError, logWarn } from '../lib/logger';
 
 const MAX_LIVE_MESSAGE_LENGTH = 280;
 const PRESENCE_COALESCE_MS = 50;
+const CURSOR_BROADCAST_MIN_MS = 45;
+const CLICK_BROADCAST_MIN_MS = 120;
+const DUEL_BROADCAST_MIN_MS = 150;
+const DUEL_ACTIONS: ReadonlySet<LiveDuelAction> = new Set([
+  'challenge',
+  'accept',
+  'commit',
+  'reveal',
+  'cancel',
+]);
+const RPS_CHOICES = new Set<'rock' | 'paper' | 'scissors'>(['rock', 'paper', 'scissors']);
 
 export interface LiveRouteDeps {
   resolveUser: (token: string | undefined) => Promise<SessionUser | null>;
@@ -48,6 +60,8 @@ interface ClientConnection {
   page: string;
   user: SessionUser | null;
   lastCursorAt: number;
+  lastClickAt: number;
+  lastDuelAt: number;
   send: (payload: string) => void;
 }
 
@@ -55,7 +69,17 @@ type ClientIncomingAction =
   | { type: 'ping'; page?: string }
   | { type: 'chat'; message: string }
   | { type: 'delete'; id: number }
-  | { type: 'cursor'; dx: number; ny: number; page?: string };
+  | { type: 'cursor'; dx: number; ny: number; page?: string }
+  | { type: 'click'; dx: number; ny: number; page?: string }
+  | {
+      type: 'duel';
+      duelId: string;
+      action: LiveDuelAction;
+      targetId?: string;
+      commit?: string;
+      choice?: 'rock' | 'paper' | 'scissors';
+      nonce?: string;
+    };
 
 export function sanitizeLivePage(raw: unknown): string {
   if (typeof raw !== 'string') return '/';
@@ -71,6 +95,64 @@ function sanitizeClientId(raw: unknown): string {
     return raw;
   }
   return randomUUID();
+}
+
+function parsePointerPayload(
+  obj: Record<string, unknown>,
+  type: 'cursor' | 'click'
+): ClientIncomingAction | null {
+  if (
+    typeof obj.dx !== 'number' ||
+    !Number.isFinite(obj.dx) ||
+    typeof obj.ny !== 'number' ||
+    !Number.isFinite(obj.ny)
+  ) {
+    return null;
+  }
+  return {
+    type,
+    dx: Math.max(-1200, Math.min(1200, Math.round(obj.dx))),
+    ny: Math.max(0, Math.min(1, Math.round(obj.ny * 10000) / 10000)),
+    page: typeof obj.page === 'string' ? obj.page : undefined,
+  };
+}
+
+function parseDuelPayload(obj: Record<string, unknown>): ClientIncomingAction | null {
+  if (
+    typeof obj.duelId !== 'string' ||
+    !/^[a-zA-Z0-9_-]{6,40}$/.test(obj.duelId) ||
+    typeof obj.action !== 'string' ||
+    !DUEL_ACTIONS.has(obj.action as LiveDuelAction)
+  ) {
+    return null;
+  }
+
+  const targetId =
+    typeof obj.targetId === 'string' && /^[a-zA-Z0-9_-]{6,64}$/.test(obj.targetId)
+      ? obj.targetId
+      : undefined;
+  const commit =
+    typeof obj.commit === 'string' && /^[a-f0-9]{8,64}$/i.test(obj.commit)
+      ? obj.commit.toLowerCase()
+      : undefined;
+  const choice =
+    typeof obj.choice === 'string' && RPS_CHOICES.has(obj.choice as 'rock' | 'paper' | 'scissors')
+      ? (obj.choice as 'rock' | 'paper' | 'scissors')
+      : undefined;
+  const nonce =
+    typeof obj.nonce === 'string' && /^[a-zA-Z0-9_-]{4,32}$/.test(obj.nonce)
+      ? obj.nonce
+      : undefined;
+
+  return {
+    type: 'duel',
+    duelId: obj.duelId,
+    action: obj.action as LiveDuelAction,
+    targetId,
+    commit,
+    choice,
+    nonce,
+  };
 }
 
 export function parseClientAction(raw: unknown): ClientIncomingAction | null {
@@ -97,19 +179,11 @@ export function parseClientAction(raw: unknown): ClientIncomingAction | null {
   if (obj.type === 'delete' && typeof obj.id === 'number' && Number.isInteger(obj.id)) {
     return { type: 'delete', id: obj.id };
   }
-  if (
-    obj.type === 'cursor' &&
-    typeof obj.dx === 'number' &&
-    Number.isFinite(obj.dx) &&
-    typeof obj.ny === 'number' &&
-    Number.isFinite(obj.ny)
-  ) {
-    return {
-      type: 'cursor',
-      dx: Math.max(-1200, Math.min(1200, Math.round(obj.dx))),
-      ny: Math.max(0, Math.min(1, Math.round(obj.ny * 10000) / 10000)),
-      page: typeof obj.page === 'string' ? obj.page : undefined,
-    };
+  if (obj.type === 'cursor' || obj.type === 'click') {
+    return parsePointerPayload(obj, obj.type);
+  }
+  if (obj.type === 'duel') {
+    return parseDuelPayload(obj);
   }
   return null;
 }
@@ -330,6 +404,8 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
           page,
           user,
           lastCursorAt: 0,
+          lastClickAt: 0,
+          lastDuelAt: 0,
           send: (payload) => ws.send(payload),
         });
 
@@ -404,25 +480,60 @@ export function createLiveRoutes(deps: LiveRouteDeps) {
           return;
         }
 
-        if (action.type === 'cursor') {
+        if (action.type === 'cursor' || action.type === 'click') {
+          const isClick = action.type === 'click';
           const now = Date.now();
-          if (now - client.lastCursorAt < 45) return;
-          client.lastCursorAt = now;
-          const cursorPage = action.page ? sanitizeLivePage(action.page) : client.page;
+          const lastAt = isClick ? client.lastClickAt : client.lastCursorAt;
+          const minInterval = isClick ? CLICK_BROADCAST_MIN_MS : CURSOR_BROADCAST_MIN_MS;
+          if (now - lastAt < minInterval) return;
+
+          if (isClick) {
+            client.lastClickAt = now;
+          } else {
+            client.lastCursorAt = now;
+          }
+
+          const pointerPage = action.page ? sanitizeLivePage(action.page) : client.page;
+          const baseCursor = {
+            cursorId: client.clientId,
+            label: client.user ? `@${client.user.login}` : 'guest',
+            avatarUrl: client.user?.avatarUrl ?? null,
+            page: pointerPage,
+            dx: action.dx,
+            ny: action.ny,
+          };
+          try {
+            await deps.publishEvent(
+              isClick
+                ? { type: 'click', click: { ...baseCursor, clickId: randomUUID() } }
+                : { type: 'cursor', cursor: baseCursor }
+            );
+          } catch {
+            // ignore transient cursor broadcast errors
+          }
+          return;
+        }
+
+        if (action.type === 'duel') {
+          const now = Date.now();
+          if (now - client.lastDuelAt < DUEL_BROADCAST_MIN_MS) return;
+          client.lastDuelAt = now;
           try {
             await deps.publishEvent({
-              type: 'cursor',
-              cursor: {
-                cursorId: client.clientId,
-                label: client.user ? `@${client.user.login}` : 'guest',
-                avatarUrl: client.user?.avatarUrl ?? null,
-                page: cursorPage,
-                dx: action.dx,
-                ny: action.ny,
+              type: 'duel',
+              duel: {
+                duelId: action.duelId,
+                action: action.action,
+                senderId: client.clientId,
+                senderLabel: client.user ? `@${client.user.login}` : 'guest',
+                targetId: action.targetId,
+                commit: action.commit,
+                choice: action.choice,
+                nonce: action.nonce,
               },
             });
           } catch {
-            // ignore transient cursor broadcast errors
+            // ignore transient duel broadcast errors
           }
         }
       },

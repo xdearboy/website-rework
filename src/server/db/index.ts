@@ -32,7 +32,10 @@ export {
 } from './wishlist';
 export {
   type LiveChatMessage,
+  type LiveClick,
   type LiveCursor,
+  type LiveDuelAction,
+  type LiveDuelEvent,
   type LiveNotifyEvent,
   type LiveOnlineUser,
   type LivePresenceSnapshot,
