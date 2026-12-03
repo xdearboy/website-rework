@@ -60,8 +60,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
-        with:
           # full history: the changelog is built from feat: commits, and werf
           # derives image tags from git content
           fetch-depth: 0
