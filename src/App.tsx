@@ -3,8 +3,10 @@ import { isLowEndDevice } from '@/shared/lib/deviceCapability';
 import { trackPageView } from '@/shared/lib/metrika';
 import { getMotionMediaQueries } from '@/shared/lib/motion';
 import { scrollToTop } from '@/shared/lib/smoothScroll';
+import { useWinterTheme } from '@/shared/lib/winterTheme';
 import LanguageSwitcher from '@/shared/ui/LanguageSwitcher';
 import PageSkeleton from '@/shared/ui/PageSkeleton';
+import WinterToggle from '@/shared/ui/WinterToggle';
 import { useGSAP } from '@gsap/react';
 import gsap from 'gsap';
 import { ScrollSmoother } from 'gsap/ScrollSmoother';
@@ -19,19 +21,21 @@ gsap.registerPlugin(useGSAP, ScrollTrigger, ScrollSmoother);
 const BlogPage = lazy(() => import('./pages/BlogPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
 const DonatePage = lazy(() => import('./pages/DonatePage'));
-const DegensList = lazy(() => import('./pages/DegensList'));
-const DegensChat = lazy(() => import('./pages/DegensChat'));
 const GalleryPage = lazy(() => import('./pages/GalleryPage'));
 const WpwPage = lazy(() => import('./pages/WpwPage'));
 const UsesPage = lazy(() => import('./pages/UsesPage'));
-const FactsPage = lazy(() => import('./pages/FactsPage'));
+const WishlistPage = lazy(() => import('./pages/WishlistPage'));
 const StatusPage = lazy(() => import('./pages/StatusPage'));
 const ChangelogPage = lazy(() => import('./pages/ChangelogPage'));
 const GuestbookPage = lazy(() => import('./pages/GuestbookPage'));
+const WinterSnow = lazy(() => import('./shared/layout/WinterSnow'));
+const WinterGnome = lazy(() => import('./features/gnome/components/WinterGnome'));
+const LiveDock = lazy(() => import('./features/live/components/LiveDock'));
 
 export default function App() {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { pathname, hash } = useLocation();
+  const [winterMode] = useWinterTheme();
 
   useGSAP(
     () => {
@@ -71,6 +75,13 @@ export default function App() {
     }
   }, [pathname]);
 
+  useEffect(() => {
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]');
+    if (icon) {
+      icon.href = winterMode ? '/favicon-winter.svg' : '/favicon.svg';
+    }
+  }, [winterMode]);
+
   useGSAP(() => {
     if (!hash) {
       scrollToTop();
@@ -83,7 +94,19 @@ export default function App() {
   return (
     <>
       <SiteBackground />
-      <LanguageSwitcher />
+      {winterMode && (
+        <Suspense fallback={null}>
+          <WinterSnow />
+          <WinterGnome />
+        </Suspense>
+      )}
+      <Suspense fallback={null}>
+        <LiveDock />
+      </Suspense>
+      <div className="fixed top-4 right-4 z-50 flex items-center gap-2">
+        <WinterToggle />
+        <LanguageSwitcher />
+      </div>
       <div id="smooth-wrapper" ref={wrapperRef}>
         <div id="smooth-content">
           <Suspense fallback={<PageSkeleton />}>
@@ -92,12 +115,10 @@ export default function App() {
               <Route path="/blog" element={<BlogPage />} />
               <Route path="/blog/:slug" element={<BlogPostPage />} />
               <Route path="/donate" element={<DonatePage />} />
-              <Route path="/degens" element={<DegensList />} />
-              <Route path="/degens/:id" element={<DegensChat />} />
               <Route path="/gallery" element={<GalleryPage />} />
               <Route path="/wpw" element={<WpwPage />} />
               <Route path="/uses" element={<UsesPage />} />
-              <Route path="/facts" element={<FactsPage />} />
+              <Route path="/wishlist" element={<WishlistPage />} />
               <Route path="/status" element={<StatusPage />} />
               <Route path="/changelog" element={<ChangelogPage />} />
               <Route path="/guestbook" element={<GuestbookPage />} />
