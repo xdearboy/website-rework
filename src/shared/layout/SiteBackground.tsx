@@ -18,13 +18,22 @@ export default function SiteBackground() {
 
     if (typeof window === 'undefined') return;
 
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(() => setReady(true));
-      return () => window.cancelIdleCallback?.(id);
-    }
+    let idleId: number | null = null;
+    const deferMs = window.innerWidth < 768 ? 1400 : 800;
+    const timeout = window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(() => setReady(true), { timeout: 2000 });
+      } else {
+        setReady(true);
+      }
+    }, deferMs);
 
-    const timeout = window.setTimeout(() => setReady(true), 200);
-    return () => window.clearTimeout(timeout);
+    return () => {
+      window.clearTimeout(timeout);
+      if (idleId !== null) {
+        window.cancelIdleCallback?.(idleId);
+      }
+    };
   }, [showStaticPattern]);
 
   return (
