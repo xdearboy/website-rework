@@ -7,12 +7,6 @@ export interface PostStats {
   reacted: string[];
 }
 
-export async function fetchPostStats(slug: string): Promise<PostStats> {
-  const res = await fetch(`/api/posts/${encodeURIComponent(slug)}/stats`);
-  if (!res.ok) throw new Error(`Failed to fetch post stats: ${res.status}`);
-  return (await res.json()) as PostStats;
-}
-
 export async function registerPostView(slug: string): Promise<PostStats> {
   const res = await fetch(`/api/posts/${encodeURIComponent(slug)}/view`, { method: 'POST' });
   if (!res.ok) throw new Error(`Failed to register view: ${res.status}`);

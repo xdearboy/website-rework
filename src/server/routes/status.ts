@@ -1,4 +1,5 @@
 import { Elysia } from 'elysia';
+import { logError } from '../lib/logger';
 
 const PROMETHEUS_URL =
   process.env.PROMETHEUS_URL ??
@@ -13,7 +14,6 @@ const QUERY_TIMEOUT = 5000;
 // a probe that times out writes no sample, and the series drops out of an
 // instant query 5 minutes later; reading the last one keeps the target listed
 const LOOKBACK = '15m';
-const PROBE_INTERVAL_SECONDS = 60;
 const STALE_AFTER_SECONDS = 180;
 
 // admin panels are probed too, but they have no business on a public page
@@ -81,6 +81,7 @@ interface PromSample {
 }
 
 let cache: { timestamp: number; data: StatusSummary } | null = null;
+let inFlight: Promise<StatusSummary> | null = null;
 
 async function query(expr: string): Promise<PromSample[]> {
   const controller = new AbortController();
@@ -239,11 +240,16 @@ export const statusRoutes = new Elysia().get('/api/status', async () => {
   if (cache && Date.now() - cache.timestamp < CACHE_TTL) return cache.data;
 
   try {
-    const data = await loadStatus();
+    if (!inFlight) {
+      inFlight = loadStatus().finally(() => {
+        inFlight = null;
+      });
+    }
+    const data = await inFlight;
     cache = { timestamp: Date.now(), data };
     return data;
   } catch (error) {
-    console.error('Failed to load status from Prometheus:', error);
+    logError('status-load-failed', error);
     return UNAVAILABLE;
   }
 });

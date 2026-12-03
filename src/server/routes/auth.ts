@@ -1,6 +1,7 @@
 import { Elysia, t } from 'elysia';
 import { createSession, deleteSession } from '../db';
 import {
+  OAUTH_NEXT_COOKIE,
   OAUTH_STATE_COOKIE,
   OWNER_GITHUB_ID,
   SESSION_COOKIE,
@@ -9,6 +10,7 @@ import {
   githubOAuthConfig,
   isOwner,
   randomToken,
+  sanitizeOAuthNext,
 } from '../lib/auth';
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
@@ -18,31 +20,38 @@ export const authRoutes = new Elysia()
     const user = await currentUser(cookie[SESSION_COOKIE]?.value as string | undefined);
     return { user, isOwner: isOwner(user), ownerGithubId: OWNER_GITHUB_ID };
   })
-  .get('/api/auth/github', ({ cookie, redirect, set }) => {
-    const config = githubOAuthConfig();
-    if (!config) {
-      set.status = 503;
-      return { error: 'github oauth is not configured' };
-    }
+  .get(
+    '/api/auth/github',
+    ({ query, cookie, redirect, set }) => {
+      const config = githubOAuthConfig();
+      if (!config) {
+        set.status = 503;
+        return { error: 'github oauth is not configured' };
+      }
 
-    const state = randomToken();
-    cookie[OAUTH_STATE_COOKIE].set({
-      value: state,
-      httpOnly: true,
-      secure: config.siteUrl.startsWith('https'),
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 600,
-    });
+      const state = randomToken();
+      const nextPath = sanitizeOAuthNext(query.next);
+      const cookieOptions = {
+        httpOnly: true,
+        secure: config.siteUrl.startsWith('https'),
+        sameSite: 'lax' as const,
+        path: '/',
+        maxAge: 600,
+      };
 
-    const url = new URL('https://github.com/login/oauth/authorize');
-    url.searchParams.set('client_id', config.clientId);
-    url.searchParams.set('redirect_uri', config.redirectUri);
-    url.searchParams.set('scope', 'read:user');
-    url.searchParams.set('state', state);
+      cookie[OAUTH_STATE_COOKIE].set({ value: state, ...cookieOptions });
+      cookie[OAUTH_NEXT_COOKIE].set({ value: nextPath, ...cookieOptions });
 
-    return redirect(url.toString());
-  })
+      const url = new URL('https://github.com/login/oauth/authorize');
+      url.searchParams.set('client_id', config.clientId);
+      url.searchParams.set('redirect_uri', config.redirectUri);
+      url.searchParams.set('scope', 'read:user');
+      url.searchParams.set('state', state);
+
+      return redirect(url.toString());
+    },
+    { query: t.Object({ next: t.Optional(t.String()) }) }
+  )
   .get(
     '/api/auth/github/callback',
     async ({ query, cookie, redirect, set }) => {
@@ -53,7 +62,9 @@ export const authRoutes = new Elysia()
       }
 
       const expectedState = cookie[OAUTH_STATE_COOKIE]?.value as string | undefined;
+      const nextPath = sanitizeOAuthNext(cookie[OAUTH_NEXT_COOKIE]?.value as string | undefined);
       cookie[OAUTH_STATE_COOKIE].remove();
+      cookie[OAUTH_NEXT_COOKIE].remove();
 
       if (!expectedState || expectedState !== query.state) {
         set.status = 400;
@@ -82,9 +93,8 @@ export const authRoutes = new Elysia()
         maxAge: SESSION_MAX_AGE,
       });
 
-      // must be absolute: with a cookie on the response the node adapter builds a
-      // Response.redirect, which rejects relative paths
-      return redirect(`${config.siteUrl}/guestbook`);
+      // keep redirect target absolute when attaching session cookie
+      return redirect(`${config.siteUrl}${nextPath}`);
     },
     { query: t.Object({ code: t.String(), state: t.String() }) }
   )

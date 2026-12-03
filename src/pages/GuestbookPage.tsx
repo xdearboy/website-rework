@@ -2,26 +2,20 @@ import GuestbookEntryItem from '@/features/guestbook/components/GuestbookEntryIt
 import {
   type GuestbookEntry,
   RateLimitError,
-  type Session,
   UnauthorizedError,
   deleteGuestbookEntry,
   fetchGuestbookEntries,
-  fetchSession,
-  logout,
   submitGuestbookEntry,
 } from '@/features/guestbook/lib/guestbook-client';
+import { useIntroReveal } from '@/shared/hooks/useIntroReveal';
 import PageShell from '@/shared/layout/PageShell';
-import { getMotionMediaQueries } from '@/shared/lib/motion';
+import { type Session, fetchSession, logout } from '@/shared/lib/auth-client';
 import { Skeleton, SkeletonGroup } from '@/shared/ui/Skeleton';
 import { Alert, AlertDescription } from '@/shared/ui/alert';
 import { Button } from '@/shared/ui/button';
-import { useGSAP } from '@gsap/react';
-import gsap from 'gsap';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-
-gsap.registerPlugin(useGSAP);
 
 const ENTRY_SKELETON_KEYS = ['entry-1', 'entry-2', 'entry-3'];
 const MAX_MESSAGE_LENGTH = 500;
@@ -35,29 +29,38 @@ export default function GuestbookPage() {
   const [entries, setEntries] = useState<GuestbookEntry[]>([]);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [replyTo, setReplyTo] = useState<number | null>(null);
   const [replyText, setReplyText] = useState('');
+  const requestIdRef = useRef(0);
 
-  const load = () => {
+  const load = useCallback(() => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
-    setLoadError(null);
+    setLoadFailed(false);
     Promise.all([fetchGuestbookEntries(), fetchSession()])
       .then(([loadedEntries, loadedSession]) => {
+        if (requestIdRef.current !== requestId) return;
         setEntries(loadedEntries);
         setSession(loadedSession);
       })
-      .catch(() => setLoadError(t('errors.loadFailed')))
-      .finally(() => setLoading(false));
-  };
+      .catch(() => {
+        if (requestIdRef.current === requestId) setLoadFailed(true);
+      })
+      .finally(() => {
+        if (requestIdRef.current === requestId) setLoading(false);
+      });
+  }, []);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: load is defined in component, stable
   useEffect(() => {
     load();
-  }, []);
+    return () => {
+      requestIdRef.current += 1;
+    };
+  }, [load]);
 
   const describeError = (err: unknown) => {
     if (err instanceof RateLimitError) return t('errors.rateLimited', { seconds: err.retryAfter });
@@ -131,33 +134,7 @@ export default function GuestbookPage() {
     setSession((prev) => (prev ? { ...prev, user: null, isOwner: false } : prev));
   };
 
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-
-      mm.add(getMotionMediaQueries(), (context) => {
-        const { reduceMotion } = context.conditions as { reduceMotion: boolean };
-
-        if (reduceMotion) {
-          gsap.set('[data-animate]', { opacity: 1, y: 0, clearProps: 'transform' });
-          return;
-        }
-
-        const introTargets = gsap.utils.toArray<HTMLElement>('[data-animate="intro"]');
-        gsap.set(introTargets, { opacity: 0, y: 24 });
-        gsap.to(introTargets, {
-          opacity: 1,
-          y: 0,
-          duration: 0.7,
-          ease: 'power3.out',
-          stagger: 0.12,
-        });
-      });
-
-      return () => mm.revert();
-    },
-    { scope: containerRef, dependencies: [loading, loadError] }
-  );
+  useIntroReveal(containerRef, [loading, loadFailed]);
 
   const ownerGithubId = session?.ownerGithubId ?? null;
 
@@ -222,9 +199,9 @@ export default function GuestbookPage() {
         </section>
 
         <section data-animate="intro" className="mt-8">
-          {loadError ? (
+          {loadFailed ? (
             <div className="space-y-2 text-sm sm:text-base">
-              <p className="text-muted-foreground">{loadError}</p>
+              <p className="text-muted-foreground">{t('errors.loadFailed')}</p>
               <button
                 type="button"
                 onClick={load}

@@ -1,4 +1,5 @@
 import { Elysia, t } from 'elysia';
+import { logInfo } from '../lib/logger';
 
 const VITALS_BUFFER_SIZE = 200;
 const VITALS_RECENT_SIZE = 50;
@@ -57,7 +58,7 @@ export const vitalsRoutes = new Elysia()
       if (vitalsBuffer.length > VITALS_BUFFER_SIZE) {
         vitalsBuffer.splice(0, vitalsBuffer.length - VITALS_BUFFER_SIZE);
       }
-      console.log(JSON.stringify({ type: 'web-vitals', ...body }));
+      logInfo('web-vitals', body as Record<string, unknown>);
       set.status = 204;
     },
     { body: t.Any() }

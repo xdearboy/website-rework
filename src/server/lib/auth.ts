@@ -3,6 +3,35 @@ import { type SessionUser, getSession } from '../db';
 
 export const SESSION_COOKIE = 'session';
 export const OAUTH_STATE_COOKIE = 'oauth_state';
+export const OAUTH_NEXT_COOKIE = 'oauth_next';
+
+const ALLOWED_NEXT_PATHS = [
+  '/',
+  '/blog',
+  '/status',
+  '/gallery',
+  '/wishlist',
+  '/donate',
+  '/wpw',
+  '/uses',
+  '/changelog',
+  '/guestbook',
+] as const;
+const BLOG_POST_NEXT_PATTERN = /^\/blog\/[a-z0-9-]+(?:\?[a-zA-Z0-9=&_-]*)?$/;
+const GITHUB_FETCH_TIMEOUT_MS = 5000;
+
+export function sanitizeOAuthNext(nextPath: string | undefined): string {
+  if (!nextPath) return '/guestbook';
+  if (BLOG_POST_NEXT_PATTERN.test(nextPath)) {
+    return nextPath;
+  }
+  for (const allowed of ALLOWED_NEXT_PATHS) {
+    if (nextPath === allowed || nextPath.startsWith(`${allowed}?`)) {
+      return nextPath;
+    }
+  }
+  return '/guestbook';
+}
 
 export const OWNER_GITHUB_ID = Number(process.env.OWNER_GITHUB_ID ?? 105206420);
 
@@ -53,6 +82,7 @@ export async function exchangeCodeForUser(
       code,
       redirect_uri: config.redirectUri,
     }),
+    signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
   });
 
   if (!tokenRes.ok) return null;
@@ -65,6 +95,7 @@ export async function exchangeCodeForUser(
       Accept: 'application/vnd.github+json',
       'User-Agent': 'd3vo.ru',
     },
+    signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
   });
 
   if (!userRes.ok) return null;

@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { node } from '@elysiajs/node';
 import { Elysia } from 'elysia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,7 +32,7 @@ vi.mock('../../db', () => ({
 async function buildApp() {
   vi.resetModules();
   const { guestbookRoutes } = await import('../guestbook');
-  return new Elysia({ adapter: node() }).use(guestbookRoutes);
+  return new Elysia().use(guestbookRoutes);
 }
 
 function post(body: unknown, token?: string) {

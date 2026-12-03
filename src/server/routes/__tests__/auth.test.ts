@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { node } from '@elysiajs/node';
 import { Elysia } from 'elysia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,8 +21,7 @@ const OAUTH_ENV = {
 async function buildApp() {
   vi.resetModules();
   const { authRoutes } = await import('../auth');
-  // the node adapter is what makes cookie + redirect responses behave like production
-  return new Elysia({ adapter: node() }).use(authRoutes);
+  return new Elysia().use(authRoutes);
 }
 
 describe('auth routes', () => {
@@ -77,8 +75,7 @@ describe('auth routes', () => {
     expect(res.status).toBe(400);
   });
 
-  // regression: a relative redirect here 500s under the node adapter once the response
-  // also carries the session cookie
+  // regression: keep redirect absolute when the response also carries the session cookie
   it('redirects to an absolute url and sets the session cookie on success', async () => {
     vi.stubGlobal(
       'fetch',

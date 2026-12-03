@@ -64,13 +64,13 @@ export default function WakatimeStats() {
         if (bars.length === 0) return;
 
         if (reduceMotion) {
-          gsap.set(bars, { width: (i, target) => target.dataset.percent });
+          gsap.set(bars, { width: (_i, target) => target.dataset.percent });
           return;
         }
 
         gsap.set(bars, { width: 0 });
         gsap.to(bars, {
-          width: (i, target) => target.dataset.percent,
+          width: (_i, target) => target.dataset.percent,
           duration: 0.8,
           ease: 'power3.out',
           stagger: 0.06,
