@@ -65,4 +65,11 @@ export const PAGE_META_ENTRIES: StaticPageMetaEntry[] = [
     description: 'история изменений сайта, собирается из коммитов.',
     ogCommand: '~/portfolio $ git log --oneline',
   },
+  {
+    route: 'music',
+    title: 'музыка — xdearboy',
+    description:
+      'живой разбор моей библиотеки в яндекс музыке: любимые артисты, жанры, альбомы, продюсеры, звукорежиссёры, клипмейкеры и обложки.',
+    ogCommand: '~/portfolio $ curl -s /api/music | jq .summary',
+  },
 ];

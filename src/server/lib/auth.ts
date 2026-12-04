@@ -16,6 +16,7 @@ const ALLOWED_NEXT_PATHS = [
   '/uses',
   '/changelog',
   '/guestbook',
+  '/music',
 ] as const;
 const BLOG_POST_NEXT_PATTERN = /^\/blog\/[a-z0-9-]+(?:\?[a-zA-Z0-9=&_-]*)?$/;
 const GITHUB_FETCH_TIMEOUT_MS = 5000;

@@ -28,6 +28,7 @@ const WishlistPage = lazy(() => import('./pages/WishlistPage'));
 const StatusPage = lazy(() => import('./pages/StatusPage'));
 const ChangelogPage = lazy(() => import('./pages/ChangelogPage'));
 const GuestbookPage = lazy(() => import('./pages/GuestbookPage'));
+const MusicPage = lazy(() => import('./pages/MusicPage'));
 const WinterSnow = lazy(() => import('./shared/layout/WinterSnow'));
 const WinterGnome = lazy(() => import('./features/gnome/components/WinterGnome'));
 const LiveDock = lazy(() => import('./features/live/components/LiveDock'));
@@ -122,6 +123,7 @@ export default function App() {
               <Route path="/status" element={<StatusPage />} />
               <Route path="/changelog" element={<ChangelogPage />} />
               <Route path="/guestbook" element={<GuestbookPage />} />
+              <Route path="/music" element={<MusicPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </Suspense>

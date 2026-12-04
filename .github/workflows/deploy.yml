@@ -142,6 +142,16 @@ jobs:
               --dry-run=client -o yaml | kubectl apply -f -
           fi
 
+      - name: Ensure Yandex Music secret
+        env:
+          YANDEX_MUSIC_TOKEN: ${{ secrets.YANDEX_MUSIC_TOKEN }}
+        run: |
+          if [ -n "$YANDEX_MUSIC_TOKEN" ]; then
+            kubectl create secret generic yandex-music \
+              --from-literal=token="$YANDEX_MUSIC_TOKEN" \
+              --dry-run=client -o yaml | kubectl apply -f -
+          fi
+
       - name: Converge
         run: |
           . $(werf ci-env github --as-file)

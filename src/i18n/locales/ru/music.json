@@ -1,0 +1,59 @@
+{
+  "title": "музыка",
+  "subtitle": "живой разбор моей библиотеки «мне нравится» в яндекс музыке — артисты, жанры, альбомы и люди за кадром.",
+  "loading": "загрузка музыкального профиля...",
+  "unavailable": "профиль ещё не синхронизирован. как только бэкенд завершит первую выгрузку, здесь появится статистика.",
+  "sync": {
+    "button": "обновить",
+    "syncing": "синхронизация...",
+    "stage": "этап: {{stage}}",
+    "lastSynced": "обновлено {{date}}",
+    "error": "ошибка синхронизации: {{error}}"
+  },
+  "tabs": {
+    "overview": "артисты и жанры",
+    "albums": "альбомы и лейблы",
+    "credits": "кредиты и продакшн"
+  },
+  "stats": {
+    "tracks": "треков",
+    "artists": "артистов",
+    "albums": "альбомов",
+    "hours": "часов музыки",
+    "medianYear": "медианный год",
+    "collabs": "фитов",
+    "explicit": "explicit",
+    "clips": "с клипами"
+  },
+  "sections": {
+    "topArtists": "любимые исполнители",
+    "artistModeCount": "по трекам",
+    "artistModeDuration": "по времени",
+    "concentration": "топ-5 занимают {{top5}}% · топ-10 — {{top10}}% · {{core}}+ артистов с 10+ треками, {{one}} с 1 треком",
+    "soloCollab": "{{solo}} соло / {{collab}} фитов",
+    "topCollabs": "частые коллаборации",
+    "genres": "жанровый профиль",
+    "eras": "эпохи и годы релиза",
+    "timeline": "история лайков по годам",
+    "earliestLike": "первый лайк:",
+    "latestLike": "последний лайк:",
+    "topAlbums": "топ альбомов в «мне нравится»",
+    "completedAlbums": "альбомы, лайкнутые почти целиком",
+    "labels": "лейблы и издатели",
+    "versions": "особые версии треков",
+    "ymMusicAuthors": "авторы музыки (яндекс музыка)",
+    "ymLyricAuthors": "авторы текста (яндекс музыка)",
+    "geniusNote": "данные genius по {{albums}} альбомам и {{songs}} трекам",
+    "producers": "продюсеры (genius)",
+    "soundEngineers": "звукорежиссёры (сведение, мастеринг, запись)",
+    "videoDirectors": "клипмейкеры (video director)",
+    "coverDesigners": "дизайнеры обложек и арт-директора",
+    "tracksCount_one": "{{count}} тр.",
+    "tracksCount_few": "{{count}} тр.",
+    "tracksCount_many": "{{count}} тр.",
+    "clipsCount_one": "{{count}} клип",
+    "clipsCount_few": "{{count}} клипа",
+    "clipsCount_many": "{{count}} клипов",
+    "releasesCount": "{{count}} рел."
+  }
+}

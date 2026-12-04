@@ -1,0 +1,57 @@
+{
+  "title": "music",
+  "subtitle": "live breakdown of my yandex music liked tracks — artists, genres, albums, and the people behind the records.",
+  "loading": "loading music profile...",
+  "unavailable": "profile hasn't synced yet. stats will appear here once the initial background sync finishes.",
+  "sync": {
+    "button": "sync now",
+    "syncing": "syncing...",
+    "stage": "stage: {{stage}}",
+    "lastSynced": "synced {{date}}",
+    "error": "sync error: {{error}}"
+  },
+  "tabs": {
+    "overview": "artists & genres",
+    "albums": "albums & labels",
+    "credits": "credits & crew"
+  },
+  "stats": {
+    "tracks": "tracks",
+    "artists": "artists",
+    "albums": "albums",
+    "hours": "hours total",
+    "medianYear": "median year",
+    "collabs": "collabs",
+    "explicit": "explicit",
+    "clips": "with clips"
+  },
+  "sections": {
+    "topArtists": "favorite artists",
+    "artistModeCount": "by tracks",
+    "artistModeDuration": "by time",
+    "concentration": "top 5 = {{top5}}% · top 10 = {{top10}}% · {{core}} artists with 10+ tracks, {{one}} one-offs",
+    "soloCollab": "{{solo}} solo / {{collab}} collabs",
+    "topCollabs": "frequent collaborations",
+    "genres": "genre profile",
+    "eras": "release eras",
+    "timeline": "likes timeline by year",
+    "earliestLike": "first saved like:",
+    "latestLike": "latest like:",
+    "topAlbums": "top albums in likes",
+    "completedAlbums": "most completed albums",
+    "labels": "labels & publishers",
+    "versions": "special track versions",
+    "ymMusicAuthors": "music authors (yandex music)",
+    "ymLyricAuthors": "lyricists (yandex music)",
+    "geniusNote": "genius credits matched for {{albums}} albums and {{songs}} songs",
+    "producers": "producers (genius)",
+    "soundEngineers": "sound engineers (mixing, mastering, recording)",
+    "videoDirectors": "music video directors",
+    "coverDesigners": "cover designers & art directors",
+    "tracksCount_one": "{{count}} tr.",
+    "tracksCount_other": "{{count}} tr.",
+    "clipsCount_one": "{{count}} clip",
+    "clipsCount_other": "{{count}} clips",
+    "releasesCount": "{{count}} rel."
+  }
+}

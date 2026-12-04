@@ -9,10 +9,12 @@ import {
 } from './db';
 import { clientIp } from './lib/client-ip';
 import { logError, logInfo, logWarn } from './lib/logger';
+import { startMusicBackgroundScheduler, stopMusicBackgroundScheduler } from './music/sync';
 import { authRoutes } from './routes/auth';
 import { gnomeRoutes } from './routes/gnome';
 import { guestbookRoutes } from './routes/guestbook';
 import { liveRoutes, startLiveEventListener, stopLiveEventListener } from './routes/live';
+import { musicRoutes } from './routes/music';
 import { postsRoutes } from './routes/posts';
 import { statusRoutes } from './routes/status';
 import { vitalsRoutes } from './routes/vitals';
@@ -26,6 +28,7 @@ try {
   await ensureSchema();
   logInfo('db-ready');
   await startLiveEventListener();
+  startMusicBackgroundScheduler();
 } catch (err) {
   logError('db-init-failed', err);
 }
@@ -101,6 +104,7 @@ const app = new Elysia()
   .use(gnomeRoutes)
   .use(guestbookRoutes)
   .use(liveRoutes)
+  .use(musicRoutes)
   .use(postsRoutes)
   .use(statusRoutes)
   .use(wishlistRoutes)
@@ -114,6 +118,7 @@ async function shutdown(signal: string): Promise<void> {
   shuttingDown = true;
   logInfo('server-stopping', { signal });
   clearInterval(cleanupTimer);
+  stopMusicBackgroundScheduler();
   await stopLiveEventListener();
   try {
     await app.stop();

@@ -55,3 +55,22 @@ export {
   subscribeLiveEvents,
   upsertLivePresence,
 } from './live';
+export {
+  type MusicSnapshotRecord,
+  type StoredGeniusAlbum,
+  type StoredGeniusSong,
+  type StoredMusicTrack,
+  findExistingTrackIds,
+  getMusicSnapshot,
+  listAllGeniusAlbums,
+  listAllGeniusSongs,
+  listLikedMusicTracks,
+  listTrackIdsMissingYmCredits,
+  replaceMusicLikes,
+  saveTrackYmCredits,
+  tryAcquireMusicSyncLock,
+  updateMusicSnapshotProgress,
+  upsertGeniusAlbum,
+  upsertGeniusSong,
+  upsertMusicTracksBatch,
+} from './music';

@@ -7,25 +7,38 @@ import {
   deleteSession,
   deleteWishlistReservation,
   ensureSchema,
+  findExistingTrackIds,
   getLivePresenceSnapshot,
+  getMusicSnapshot,
   getPostStats,
   getSession,
   guestbookCooldownRemaining,
   insertGuestbookEntry,
   insertLiveMessage,
+  listAllGeniusAlbums,
+  listAllGeniusSongs,
   listGuestbookEntries,
+  listLikedMusicTracks,
   listLiveMessages,
+  listTrackIdsMissingYmCredits,
   listWishlistReservations,
   liveChatCooldownRemaining,
   pingDatabase,
   pruneExpiredLivePresence,
   registerPostView,
   removeLivePresence,
+  replaceMusicLikes,
   reserveWishlistItem,
   resolveThreadRoot,
+  saveTrackYmCredits,
   setPostReaction,
   sql,
+  tryAcquireMusicSyncLock,
+  updateMusicSnapshotProgress,
+  upsertGeniusAlbum,
+  upsertGeniusSong,
   upsertLivePresence,
+  upsertMusicTracksBatch,
 } from '../src/server/db';
 
 async function waitForDatabase(): Promise<void> {
@@ -122,6 +135,64 @@ async function verifyDatabase(): Promise<void> {
   const liveFeed = await listLiveMessages();
   assert.ok(liveFeed.some((item) => item.id === liveMsg.id));
   assert.equal(await deleteLiveMessage(liveMsg.id), true);
+
+  // music tables, lock & caches
+  assert.equal(await tryAcquireMusicSyncLock('ci-test'), true);
+  assert.equal(await tryAcquireMusicSyncLock('ci-test-2'), false);
+  await upsertMusicTracksBatch([
+    {
+      trackId: 'ci-track-1',
+      title: 'CI Track',
+      artists: ['CI Artist'],
+      albumId: 'ci-album-1',
+      albumTitle: 'CI Album',
+      albumTrackCount: 1,
+      year: 2025,
+      genre: 'rusrap',
+      durationMs: 180000,
+      labels: ['CI Label'],
+      explicit: false,
+      available: true,
+      hasClip: false,
+      version: null,
+    },
+  ]);
+  await replaceMusicLikes([
+    { trackId: 'ci-track-1', likedAt: '2025-01-01T00:00:00Z', position: 0 },
+  ]);
+  assert.ok((await findExistingTrackIds(['ci-track-1'])).has('ci-track-1'));
+  assert.ok((await listTrackIdsMissingYmCredits(10)).includes('ci-track-1'));
+  await saveTrackYmCredits('ci-track-1', { 'Автор музыки': ['CI Producer'] });
+  const likedTracks = await listLikedMusicTracks();
+  assert.ok(likedTracks.some((t) => t.trackId === 'ci-track-1'));
+  await upsertGeniusAlbum({
+    ymAlbumId: 'ci-album-1',
+    geniusAlbumId: 999,
+    notFound: false,
+    data: { name: 'CI Album', performanceGroups: { Artwork: ['CI Designer'] }, tracks: [] },
+  });
+  await upsertGeniusSong({
+    ymTrackId: 'ci-track-1',
+    geniusSongId: 888,
+    notFound: false,
+    data: { producers: ['CI Prod'], customPerformances: { 'Mixing Engineer': ['CI Mixer'] } },
+  });
+  assert.ok((await listAllGeniusAlbums()).has('ci-album-1'));
+  assert.ok((await listAllGeniusSongs()).has('ci-track-1'));
+  await updateMusicSnapshotProgress({
+    state: 'idle',
+    stage: 'done',
+    libraryRevision: 1,
+    analysis: null,
+    markSynced: true,
+  });
+  const snap = await getMusicSnapshot();
+  assert.equal(snap.libraryRevision, 1);
+  await sql`DELETE FROM music_likes WHERE track_id = 'ci-track-1'`;
+  await sql`DELETE FROM music_tracks WHERE track_id = 'ci-track-1'`;
+  await sql`DELETE FROM music_genius_albums WHERE ym_album_id = 'ci-album-1'`;
+  await sql`DELETE FROM music_genius_songs WHERE ym_track_id = 'ci-track-1'`;
+  await sql`DELETE FROM music_snapshots WHERE id = 'owner'`;
 
   console.log('Postgres schema and queries verified');
 }

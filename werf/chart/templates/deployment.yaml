@@ -149,6 +149,12 @@ spec:
                   name: gnome-llm
                   key: fallback_model
                   optional: true
+            - name: YANDEX_MUSIC_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: yandex-music
+                  key: token
+                  optional: true
           resources:
             requests:
               cpu: "40m"
